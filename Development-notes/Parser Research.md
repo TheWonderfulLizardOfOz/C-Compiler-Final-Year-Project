@@ -1,0 +1,46 @@
+# Notes from[^1]:
+- yacc - generates efficient parsers froma a BNF specification
+- today parsers are still handwriten
+- Grammars that aren't context free have ambiguity (e.g. C)
+	- e.g. dangling else, type def
+	- Rely on parser for disambiguation
+- GLR (Generalised LR) algorithm is a common parsing technique, near linear performance and near deterministeic (look into why a parser wouldn't be deterministic)
+- GLL (generalised LL) parsing algorithm newer parsing algorithm using recursive descent
+- Rewriting the token stream
+- Integrate lexing phase into parser?
+- In most langauges longest match is applied
+
+## Typedef ambiguity
+The expression `(T) + 1` can have two meanings depenfing on if `T` in the context is a variable or `T` is a type declared using `typedef`. To resolve this, type names should be distinguished from other identifers such as variables and function names during parsing.
+
+However scoping should be taken in account.
+```C
+typedef int T;
+main() {
+	int T = 0;
+	n = (T) + 1;
+}
+```
+Here`T` is declared as a type alias to `int` and then redeclared as a variable of type `int` in the scope of the `main function`.
+
+# Overall Ideas 
+"Lexer hack" or symbol table to disambiguate the language
+Splits into parallel paths whenever an ambiguity is hit to discard invalid paths later (GLR)
+GLL or GLR
+ - shared parse forest
+ - GLR would be more usable for bottom up but would be inconvenient for later stages
+ 
+PDA + lexer hack would be less effort
+ - lexer checks a symbol table before sending the token
+ - Bottom up would require lookahead handling
+ Using Handwritten recursive descent
+- Turn each grammar rule into a function - given the number of grammar rules might be an actual nightmare
+- Requires own symbol table instead of shared
+- Symbol table and scope tracking global
+- walk up chain and first match wins, seems less complicated
+- only used for top down
+
+ANTLR?
+PEG & Parser Cobinators
+# References
+[^1]: Afroozeh, Ali, and Anastasia Izmaylova. "One parser to rule them all." _2015 ACM International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward!)_. 2015.

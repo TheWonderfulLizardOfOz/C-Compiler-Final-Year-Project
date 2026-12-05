@@ -331,7 +331,7 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <unary-expression> ::= <postfix-expression>
 <cast-expression> ::= <unary-expression> 
 <multiplicative-expression> ::= <cast-expression>
-<additive-expression> ::= <multiplicative-expression> | <additive-expression> + <multiplicative-expression> | <cast-expression>
+<additive-expression> ::= <multiplicative-expression> | <additive-expression> + <multiplicative-expression>
 <shift-expression> ::= <additive-expression>
 <relational-expression> ::= <shift-expression>
 <equality-expression> ::= <relational-expression>
@@ -361,6 +361,25 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <jump-statement> ::= return ; | return <expression> ;
 
 ```
+
+### 3.2.2 The Parser
+
+#### 3.2.2.1 Implementing AST in Rust
+Enums? But how are leafs defined?
+
+
+#### 3.2.2.2 Typedef Identifier Name issue
+The first problem that will come up with a parser is `typedef` as in any type declared with `typedef` will be read by the lexer as an `identifer` rather than a type. A common solution is to have the parser 
+
+To test any solution I come up for this I will extend the Grammar that I have already defined to include `typedef` and will allow the lexer to lex it aswell
+#### 3.2.2.3 Top Down Parser
+##### 3.2.2.3.1 Adaptive Lookahead
+During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Priciples Design and Implementation module. A common method to implement a Top Down Parser is adaptive lookahead.
+
+Adaptive lookahead is a predicitve parser. A predictive parser is a parse that can 
+
+#### 3.2.2.4 Bottom Up Parser
+
 
 ## 3.3 Semantic Analyser
 
