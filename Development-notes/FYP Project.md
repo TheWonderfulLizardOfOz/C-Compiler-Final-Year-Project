@@ -340,6 +340,7 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <inclusive-OR-expression> ::= <exclusive-OR-expression>
 <logical-AND-expression> ::= <inclusive-OR-expressionj>
 <logical-OR-expression> ::= <logical-AND-expression>
+<conditional-expression> ::= <logical-OR-expression>
 <assignment-expression> ::= <conditional-expression> 
 <expression> ::= <assignment-expression>
 
