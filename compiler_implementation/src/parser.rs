@@ -1,4 +1,5 @@
-use compiler_implementation::lexer::Token;
+use crate::lexer::Lexer;
+use crate::lexer::Token;
 
 // Lexical Grammar, needed for leaves 
 pub enum KeyWords {
@@ -22,7 +23,7 @@ pub enum TranslationUnit {
 
 pub enum ExternalDeclaration {
     FunctionDefinition(FunctionDefinition),
-    Declaration(Declaration),
+    //Declaration(Declaration),
 }
 
 pub enum FunctionDefinition {
@@ -86,9 +87,29 @@ pub enum InclusiveORExpression {
     ExclusiveORExpression(ExclusiveORExpression),
 }
 
+pub enum LogicalANDExpression {
+    InclusiveORExpression(InclusiveORExpression),
+}
+
+pub enum LogicalORExpression {
+    LogicalANDExpression(LogicalANDExpression),
+}
+
+pub enum ConditionalExpression {
+    LogicalORExpression(LogicalORExpression),
+}
+
+pub enum AssignmentExpression {
+    ConditionalExpression(ConditionalExpression),
+}
+
+pub enum Expression {
+    AssignmentExpression(AssignmentExpression),
+}
+
 // Declarators
 pub enum DeclarationSpecifiers {
-    DeclarationSpecifierSingle(DeclarationSepcifier),
+    DeclarationSpecifierSingle(DeclarationSpecifier),
     DeclarationSepcifierList(DeclarationSpecifier, Box<DeclarationSpecifiers>),
 }
 
@@ -103,6 +124,19 @@ pub enum TypeSpecifierQualifier {
 pub enum TypeSpecifier {
     Void,
     Int,
+}
+
+pub enum Declarator {
+    DirectDeclarator(DirectDeclarator),
+}
+
+pub enum DirectDeclarator {
+    FunctionDeclarator(Box<FunctionDeclarator>),
+    Identifier(String),
+}
+
+pub enum FunctionDeclarator {
+    DeclaredFunction(DirectDeclarator),
 }
 
 // Statemets
@@ -133,4 +167,31 @@ pub enum ExpressionStatement {
 pub enum JumpStatement {
     EmptyReturn,
     ReturnExpression(Expression),
+}
+
+// Needs lifetime because Lexer needs a lifetime
+pub struct Parser<'a> {
+    lexer: Lexer<'a>,
+    cur_token: Token,
+}
+
+impl<'a> Parser<'a> {
+    pub fn new(mut lexer: Lexer<'a>) -> Self {
+        let cur_token = lexer.get_next_token();
+        let parser = Parser {
+            lexer,
+            cur_token,
+        };
+        return parser
+    }
+
+    // Purely exists for sanity checking testing
+    pub fn print_cur_token(&mut self) {
+        println!("{:?}", self.cur_token);
+    }
+
+    // Inspired by llvm kaleidoscope tutorial just makes setting the nexr token easier :)
+    fn get_next_token(&mut self) {
+        self.cur_token = self.lexer.get_next_token();   
+    }
 }
