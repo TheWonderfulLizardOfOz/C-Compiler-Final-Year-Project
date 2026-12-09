@@ -364,20 +364,76 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 ```
 
 ### 3.2.2 The Parser
-
 #### 3.2.2.1 Implementing AST in Rust
-Enums? But how are leafs defined?
+The AST will be defined using enums in rust. The advantage of rsut enums is that they can store information so we can have the data be stored as another enum or multiple. And given that in each part of the grammar we only choose one branch it is an intuitive option.
 
+##### 3.2.2.1.1 Enum node example
+```Rust
+// External Definitions
+pub enum TranslationUnit {
+    ExternalDeclaration(ExternalDeclaration),
+}
 
+pub enum ExternalDeclaration {
+    FunctionDefinition(FunctionDefinition),
+    //Declaration(Declaration),
+}
+
+pub enum FunctionDefinition {
+    Definition(DeclarationSpecifiers, Declarator, FunctionBody),
+}
+
+pub enum FunctionBody {
+    CompoundStatement(CompoundStatement),
+}
+
+// Expression
+pub enum PrimaryExpression {
+    Identifier(String),
+    Constant(Constants),
+    BracketedExpression(Box<Expression>), // PrimaryExpression -> Expression -> ... ->  PrimaryExpression
+}
+
+pub enum PostFixExpression {
+    PrimaryExpression(PrimaryExpression),
+    FunctionCall(Box<PostFixExpression>),
+}
+
+pub enum UnaryExpression {
+    PostFixExpression(PostFixExpression),
+}
+```
+As can be seen in the grammar rules with multiple branches there is an individual enum option for each, and when the branch has multiple nodes the enum's data is stored in a tuple. `Box<...>` is used in the cases where the enum could create an infinite chain e.g. `PrimaryExpression -> Expression -> ... ->  PrimaryExpression`, when this happens the Rust compiler won't allow it to compile so Box is used so that the the memory will be stored on the heap instead.
+##### 3.2.2.1.2 AST Enum leaf nodes
+The leaf nodes are based of the lexer grammar rules as defined in[^4]. These may be in future merged with the token categories as these are also enums and this may make the conversion to ast leaf node easier. `DecimalConstant` stores data of type `u128` as this is the largest integer data type in rust as we don't yet know the type of an integer and they won't be negative as the negative sign is stored as an operator.
+
+```Rust
+// Lexical Grammar, needed for leaves 
+pub enum KeyWords {
+    Int,
+    Return,
+}
+
+pub enum Constants {
+    Integer(IntegerConstant), // Future would have floating enumeration etc..
+}
+
+pub enum IntegerConstant {
+    DecimalConstant(u128),
+    // Future has otpionl integer suffix
+}
+```
 #### 3.2.2.2 Typedef Identifier Name issue
 The first problem that will come up with a parser is `typedef` as in any type declared with `typedef` will be read by the lexer as an `identifer` rather than a type. A common solution is to have the parser 
 
-To test any solution I come up for this I will extend the Grammar that I have already defined to include `typedef` and will allow the lexer to lex it aswell
+To test any solution I come up for this I will extend the Grammar that I have already defined to include `typedef` and will allow the lexer to lex it as well
 #### 3.2.2.3 Top Down Parser
-##### 3.2.2.3.1 Adaptive Lookahead
-During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Priciples Design and Implementation module. A common method to implement a Top Down Parser is adaptive lookahead.
+##### 3.2.2.3.1 Predictive Recursive Descent
+A predictive parser is a parse where the decision is made on the next few tokens e.g. if we are in external definitions and the next tokens cant be used to form a function/variable definition or a type def the parse can throw an error or decide which direction to parse in base on these information. So look ahead is generally 1 or two depending on the rule. There is no backtracking once a decision is made it is done
+##### 3.2.2.3.2 Adaptive Look ahead
+During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead.
 
-Adaptive lookahead is a predicitve parser. A predictive parser is a parse that can 
+Adaptive looka head is a predicitve parser. however it may look at more than one or two tokens (not entirely sure why this makes it different to predicitve top down)
 
 #### 3.2.2.4 Bottom Up Parser
 
@@ -397,3 +453,4 @@ Adaptive lookahead is a predicitve parser. A predictive parser is a parse that c
 [^2]: Andrew W.Appel, 1997, Modern Compiler Implementation in C
 [^3]: Brian Kernighan, Dennis Ritchiem, 1998, The C Programming Language (2nd Edition)
 [^4]: Jean Heyd Meneide, Freek Wiedijk, Janurary 2024, ISO/IEC 9899:2024 (en) - N3220 working draft
+[^5]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis

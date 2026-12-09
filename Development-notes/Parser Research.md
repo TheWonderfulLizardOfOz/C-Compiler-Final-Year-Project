@@ -33,6 +33,7 @@ GLL or GLR
 PDA + lexer hack would be less effort
  - lexer checks a symbol table before sending the token
  - Bottom up would require lookahead handling
+ 
  Using Handwritten recursive descent
 - Turn each grammar rule into a function - given the number of grammar rules might be an actual nightmare
 - Requires own symbol table instead of shared
@@ -42,5 +43,13 @@ PDA + lexer hack would be less effort
 
 ANTLR?
 PEG & Parser Cobinators
+
+# Notes from [^2]
+Written by ANTLR developers?
+ALL(*) strategt
+- Combines simplicity, efficiency and predictability of top-down LL(k) parsers with power of GCR mechanism for parsing desicions
+- O(n^4) in theory but linear in practive
+
 # References
 [^1]: Afroozeh, Ali, and Anastasia Izmaylova. "One parser to rule them all." _2015 ACM International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward!)_. 2015.
+[^2]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis

@@ -15,5 +15,6 @@ fn main() {
     let contents = fs::read_to_string(file_path).expect("Should have been able to read file");
     let lexer = Lexer::new(&contents);
     let mut parser = Parser::new(lexer);
-    parser.print_cur_token();   
+    parser.print_cur_token();
+    parser.parse_translation_unit();
 }
