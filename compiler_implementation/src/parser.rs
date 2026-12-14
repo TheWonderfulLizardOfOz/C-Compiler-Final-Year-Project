@@ -1,20 +1,4 @@
-use crate::lexer::Lexer;
-use crate::lexer::Token;
-
-// Lexical Grammar, needed for leaves 
-pub enum KeyWords {
-    Int,
-    Return,
-}
-
-pub enum Constants {
-    Integer(IntegerConstant), // Future would have floating enumeration etc..
-}
-
-pub enum IntegerConstant {
-    DecimalConstant(u128),
-    // Future has otpionl integer suffix
-}
+use crate::lexer::*;
 
 // External Definitions
 pub enum TranslationUnit {
@@ -173,6 +157,7 @@ pub enum JumpStatement {
 pub struct Parser<'a> {
     lexer: Lexer<'a>,
     cur_token: Token,
+    type_vec_stack: Vec<Vec<String>>,
 }
 
 impl<'a> Parser<'a> {
@@ -181,6 +166,7 @@ impl<'a> Parser<'a> {
         let parser = Parser {
             lexer,
             cur_token,
+            type_vec_stack: Vec::new(),
         };
         return parser
     }
@@ -322,12 +308,13 @@ impl<'a> Parser<'a> {
     
     // <external-declaration> ::= <function-definition> 
     fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
-        let function_definition = self.parse_function_declarator();
+        let function_definition = self.parse_function_definition();
         match function_definition {
             Some(x) => {
                 println!("Parsed ExternalDeclaration -> FunctionDefinition");
                 return Some(ExternalDeclaration::FunctionDefinition(x));
             },
+            _       => println!("No match"),
         }
         return None
     }

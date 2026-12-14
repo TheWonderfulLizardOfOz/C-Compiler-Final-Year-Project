@@ -1,4 +1,3 @@
-use compiler_implementation::lexer;
 use compiler_implementation::lexer::Lexer;
 use compiler_implementation::lexer::Token;
 use std::env;
@@ -19,7 +18,7 @@ fn main() {
     lexer.print_input();
 
     let mut cur_tok: Token = lexer.get_next_token();
-    while cur_tok.category != lexer::TokenCategory::Eof {
+    while cur_tok != Token::Eof {
         println!("{:?}", cur_tok);
         cur_tok = lexer.get_next_token();
     }

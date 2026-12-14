@@ -4,26 +4,43 @@ use std::iter::Peekable;
 use std::process;
 use std::str::Chars;
 
-#[derive(Debug, Hash, PartialEq, Eq)]
-pub enum TokenCategory {
-    Number,
-    KeywordReturn,
-    Identifier,
-    KeywordInt,
+#[derive(Debug, PartialEq, Eq)]
+pub enum Token {
+    Constant(Constants),
+    Identifier(String),
+    Punctuator(Punctuators),
+    Eof,
+    Keyword(Keywords),
+    TokenError, // If token is invalid
+}
+
+#[derive(Debug,PartialEq, Eq)]
+pub enum Keywords {
+   Typedef,
+   Int,
+   Return,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Constants {
+    Integer(IntegerConstant), // Future would have floating enumeration etc..
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum IntegerConstant {
+    DecimalConstant(u128),
+    // Future has otpionl integer suffix
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Punctuators {   
     Plus,
     SemiColon,
     LeftCurlyBrace,
     RightCurlyBrace,
     LeftBracket,
     RightBracket,
-    Eof,
-    TokenError, // If token is invalid
-}
-
-#[derive(Debug)]
-pub struct Token {
-    pub category: TokenCategory,
-    pub attribute_value: Option<String>,
+    Equals,
 }
 
 pub struct Lexer<'a> {
@@ -38,17 +55,6 @@ impl<'a> Lexer<'a> {
         let lexer = Lexer {
             input_file,
             char_iterator: input_file.chars().peekable(),
-            /* matches: HashMap::from([
-                (TokenCategory::Number, Regex::new(r"[0-9]+").unwrap()),
-                (TokenCategory::KeywordReturn, Regex::new(r"return\b").unwrap()),
-                (TokenCategory::Identifier, Regex::new(r"[A-Za-z][A-Za-z0-9]*").unwrap()),
-                (TokenCategory::KeywordInt, Regex::new(r"int\b").unwrap()),
-                (TokenCategory::Plus, Regex::new(r"\+").unwrap()),
-                (TokenCategory::SemiColon, Regex::new(r";").unwrap()),
-                (TokenCategory::LeftCurlyBrace, Regex::new(r"\{").unwrap()),
-                (TokenCategory::RightCurlyBrace, Regex::new(r"\}").unwrap()),
-                (TokenCategory::TokenError, Regex::new(r".*").unwrap()),
-            ]), */
         };
 
         return lexer;
@@ -58,24 +64,26 @@ impl<'a> Lexer<'a> {
         println!("{}", self.input_file);
     }
 
-    fn possible_identifier_state(&mut self, mut token: Token, mut cur_lexeme: String) -> Token {
+    fn possible_identifier_state(&mut self, mut cur_lexeme: String) -> Token {
+        use Keywords::*;
+        let token;
         while self.char_iterator.peek().map_or(false, |c| c.is_alphanumeric() || *c == '_') {
             cur_lexeme.push(self.char_iterator.next().unwrap());
         }
 
         match cur_lexeme.as_str() {
-            "int" => token.category = TokenCategory::KeywordInt,
-            "return" => token.category = TokenCategory::KeywordReturn,
-            _ => { 
-                token.category = TokenCategory::Identifier;
-                token.attribute_value = Some(cur_lexeme);
-            },
+            "int"     => token = Token::Keyword(Int),
+            "return"  => token = Token::Keyword(Return),
+            "typedef" => token = Token::Keyword(Typedef),
+            _         => token = Token::Identifier(cur_lexeme),
         }
         
         return token
     }
 
-    fn number_state(&mut self, mut token: Token, mut cur_lexeme: String) -> Token {
+    fn number_state(&mut self, mut cur_lexeme: String) -> Token {
+        use Constants::*;
+        use IntegerConstant::*;
         while self.char_iterator.peek().map_or(false, |c| c.is_digit(10)) {
              cur_lexeme.push(self.char_iterator.next().unwrap());
         }
@@ -85,18 +93,14 @@ impl<'a> Lexer<'a> {
             eprintln!("Error on line n (line numbers not implemented): {}", cur_lexeme);
             process::exit(1);
         }
-        token.category = TokenCategory::Number;
-        token.attribute_value = Some(cur_lexeme);
-        return token
+        return Token::Constant(Integer(DecimalConstant(cur_lexeme.parse::<u128>().unwrap())));
     }
 
     pub fn get_next_token(&mut self) -> Token {
-        use TokenCategory::*;
+        use Token::*;
+        use Punctuators::*;
         let mut cur_lexeme = String::from("");
-        let mut token = Token {
-            category: TokenError,
-            attribute_value: None,
-        };
+        let token;
 
         // find next non whitespace
         while self.char_iterator.peek().map_or(false, |c| c.is_whitespace()) {
@@ -104,27 +108,27 @@ impl<'a> Lexer<'a> {
         }
 
         if self.char_iterator.peek().is_none() {
-            token.category = Eof;
-            return token;
+            return Eof;
         }
 
         let first_char = self.char_iterator.next().unwrap();
         cur_lexeme.push(first_char);
 
         if first_char.is_alphabetic() || first_char == '_' {
-            return self.possible_identifier_state(token, cur_lexeme);
+            return self.possible_identifier_state(cur_lexeme);
             
         } else if first_char.is_digit(10) {
-            return self.number_state(token, cur_lexeme)
+            return self.number_state(cur_lexeme)
         }
 
         match cur_lexeme.as_str() {
-            "}" => token.category = RightCurlyBrace,
-            "{" => token.category = LeftCurlyBrace,
-            ";" => token.category = SemiColon,
-            "+" => token.category = Plus,
-            ")" => token.category = RightBracket,
-            "(" => token.category = LeftBracket,
+            "}" => token = Punctuator(RightCurlyBrace),
+            "{" => token = Punctuator(LeftCurlyBrace),
+            ";" => token = Punctuator(SemiColon),
+            "+" => token = Punctuator(Plus),
+            ")" => token = Punctuator(LeftBracket),
+            "(" => token = Punctuator(RightBracket),
+            "=" => token = Punctuator(Equals),
             _   => {
                 eprintln!("Error! Unexpected token {} on line n", cur_lexeme);
                 process::exit(1);
