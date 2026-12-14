@@ -46,10 +46,23 @@ PEG & Parser Cobinators
 
 # Notes from [^2]
 Written by ANTLR developers?
-ALL(*) strategt
-- Combines simplicity, efficiency and predictability of top-down LL(k) parsers with power of GCR mechanism for parsing desicions
-- O(n^4) in theory but linear in practive
-
+ALL(\*) strategy
+- Combines simplicity, efficiency and predictability of top-down LL(k) parsers with power of GLR mechanism for parsing desicions
+- O(n^4) in theory but linear in practise
+- Launch sub parsers at a decision points
+	- So one per alternative production
+	- Each sub parser advances through the input in lockstep 
+	- Analysis identifies a sole survivor at a minimum look ahead depth that predicts a production
+	- If multiple sub parsers coalesce or reach an end of file the predictor announces an ambiguity and resolves in favour of the surviving parser with the lowest production number
+		- Productions are numbered to express precedence in order to resolve anmbiguities
+			- How does this work if done in lockstep?
+			- Semantic predicates (?) can be used to choose between ambiguouse interpretations
+				- Used for cases such as typedef
+	- ALL(\*) parsers memoize analysis results and build up a cache of DFA that map lookahead phrases to predicted productions
+	- Uses graph structured stack (GSS) to avoid redundant computations
+- Accepts any CFG that does not contain direct or hidden left recursion
+	- adaptive predict analyses the grammar to construct a look ahead DFA instead pf comparing the lookahead to a statically computed token set
+		- Takes a nonterminal and parser call stack as parameters and returns the prodicated production number or throws an exception if there is no viable producition
 # References
 [^1]: Afroozeh, Ali, and Anastasia Izmaylova. "One parser to rule them all." _2015 ACM International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward!)_. 2015.
 [^2]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis
