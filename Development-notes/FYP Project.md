@@ -136,7 +136,7 @@ Array could be made for testing purposes
 ### 3.1.10 Avoiding matching if as an identifier
 Keywords such as if and return risk being matched to an identifier instead of their actual token. To avoid this when an alphanumeric character is read the entire
 
-### 3.1.11 How I Actually Implemented the Parser
+### 3.1.11 How I Actually Implemented the Lexer (V0.1.0)
 
 #### 3.1.11.1 Token Category
 The Token Category Enum is the same except that modified it to match Rust standard of CamelCase for enums
@@ -284,11 +284,11 @@ fn number_state(&mut self, mut token: Token, mut cur_lexeme: String) -> Token {
 }
 ```
 
-Unlike the `possible_identifier_state` the `number_state` assumes that the token will definitly be a number, currently it only checks for alphabet numbers and throws an error if it is, later when floats are involved will check for multiple decimal places.
+Unlike the `possible_identifier_state` the `number_state` assumes that the token will definitely be a number, currently it only checks for alphabet numbers and throws an error if it is, later when floats are involved will check for multiple decimal places.
 ### 3.1.12 Testing the lexer on BasicAdd.c
 The code can be run using `cargo run --bin c_lexer ../examples/BasicAdd.c`
 
-(I have done all these test just don't have a screenshot, + I should proabably implement test cases in Rust4)
+(I have done all these test just don't have a screenshot, + I should probably implement test cases in Rust)
 #### 3.1.12.1 Test 1 - Run Correctly on BasicAdd.c
 In the image below we can see the output that is as expected.
 ![[BasicAddLexerRes.png|358]]
@@ -303,11 +303,68 @@ The lexer should reject `123123a` as this is not a valid token and therefore sho
 The lexer should reject `$` as it is not a valid lexeme for a token and should therefore report an error.
 
 #### 3.1.12.5 Test 5 - Accept Identifier with Underscore
-The lexer should accept an identifier with an undersocre e.g. `main_underscore`.
+The lexer should accept an identifier with an underscore e.g. `main_underscore`.
 
 #### 3.1.12.6 Test 6 - No Space Between Plus
-The lexer should read `1+1` as 3 seperate tokens.
+The lexer should read `1+1` as 3 separate tokens.
 
+### 3.1.13 V0.1.1 Update
+Rename `TokenCategory` to `Token` and have `Token` be contain other enums for different categories, and hold a value if needed (e.g. in `DecimalConstant` and `Identifier`, add lexing  for `typedef` and assignment operations. This new `Token` matches ISO grammar better and will hopefully allow for a smoother transition into parsing.
+
+The token struct is removed as it is unnecessary as an enum can store values when needed. So no need for an extra data structure.
+```Rust
+#[derive(Debug, PartialEq, Eq)]
+pub enum Token {
+    Constant(Constants),
+    Identifier(String),
+    Punctuator(Punctuators),
+    Eof,
+    Keyword(Keywords),
+    TokenError, // If token is invalid
+}
+
+#[derive(Debug,PartialEq, Eq)]
+pub enum Keywords {
+   Typedef,
+   Int,
+   Return,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Constants {
+    Integer(IntegerConstant), // Future would have floating enumeration etc..
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum IntegerConstant {
+    DecimalConstant(u128),
+    // Future has otpionl integer suffix
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Punctuators {   
+    Plus,
+    SemiColon,
+    LeftCurlyBrace,
+    RightCurlyBrace,
+    LeftBracket,
+    RightBracket,
+    Equals,
+}
+```
+
+Below is a sample output result for the example `TypeDefAdd.c`
+![[TypeDefAddLexerRes.png|246]]
+
+Code that was lexed:
+```C
+typedef int Newint;
+
+int main() {
+    Newint add = 1 + 1;
+    return add;
+}
+```
 ## 3.2 Syntax Analyser
 The phase where we use the parser.
 ### 3.2.1 Defining the Grammar
@@ -316,7 +373,6 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 	- Why did I not ask AI to do this for me instead? Because that's boring :)
 - I would research if there is a better way to do this but I am on a plane
 - There are also a few extras because testing would be useless otherwise
-- The expression chain is wtf - genuinely why? Is it precedence byt why do i need to go up the chain to get to `<expression>`
 
 ```ebnf
 (*External definitions*)
@@ -346,7 +402,7 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <expression> ::= <assignment-expression>
 
 (*Declarators*)
-<declaration> ::= <declaration-specifiers> ; | <declaration-specifiers> <init-declarator-list> ;
+<declaration> ::= <declaration-specifiers> <init-declarator-list> ;
 <declaration-specifiers> ::= <declaration-specifier> | <declaration-specifier> <declaration-specifiers>
 <declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
 <init-declarator-list> ::= <init-declarator> | <init-declarator-list> , <init-declarator>
