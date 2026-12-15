@@ -1,13 +1,15 @@
 use crate::lexer::*;
 
 // External Definitions
+// TranslationUnit is also the entry point
 pub enum TranslationUnit {
     ExternalDeclaration(ExternalDeclaration),
+    TranslationUnit(Box<TranslationUnit>, ExternalDeclaration),
 }
 
 pub enum ExternalDeclaration {
     FunctionDefinition(FunctionDefinition),
-    //Declaration(Declaration),
+    Declaration(Declaration),
 }
 
 pub enum FunctionDefinition {
@@ -85,6 +87,11 @@ pub enum ConditionalExpression {
 
 pub enum AssignmentExpression {
     ConditionalExpression(ConditionalExpression),
+    Assignment(UnaryExpression, AssignmentOperator, Box<AssignmentExpression>),
+}
+
+pub enum AssignmentOperator {
+    Equals,
 }
 
 pub enum Expression {
@@ -92,6 +99,10 @@ pub enum Expression {
 }
 
 // Declarators
+pub enum Declaration {
+    Declaration(DeclarationSpecifiers, InitDeclaratorList),
+}
+
 pub enum DeclarationSpecifiers {
     DeclarationSpecifierSingle(DeclarationSpecifier),
     DeclarationSepcifierList(DeclarationSpecifier, Box<DeclarationSpecifiers>),
@@ -101,13 +112,28 @@ pub enum DeclarationSpecifier {
     TypeSpecifierQualifier(TypeSpecifierQualifier),
 }
 
+pub enum InitDeclaratorList {
+    InitDeclarator(InitDeclarator),
+    // InitDeclaratorList(Box<InitDeclaratorList>, InitDeclarator) // InitDeclaratorList, InitDeclarator
+}
+
+pub enum InitDeclarator {
+    Declarator(Declarator),
+    DeclaratorAssignment(Declarator, Initializer), // Declarator = Initializer
+}
+
 pub enum TypeSpecifierQualifier {
     TypeSpecifier(TypeSpecifier),
+}
+
+pub enum StorageClassSpecifier {
+    Typedef,
 }
 
 pub enum TypeSpecifier {
     Void,
     Int,
+    TypedefName(String),
 }
 
 pub enum Declarator {
@@ -121,6 +147,10 @@ pub enum DirectDeclarator {
 
 pub enum FunctionDeclarator {
     DeclaredFunction(DirectDeclarator),
+}
+
+pub enum Initializer {
+    AssignmentExpression(AssignmentExpression),
 }
 
 // Statemets
@@ -205,10 +235,14 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    fn parse_initialzer(&mut self) -> Option<Initializer> {
+        return None
+    }
+    
     fn parse_function_declarator(&mut self) -> Option<FunctionDeclarator> {
         return None
     }
-        
+
     fn parse_declarator(&mut self) -> Option<Declarator> {
         return None
     }
@@ -217,7 +251,19 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    fn parse_storage_class_specifier(&mut self) -> Option<StorageClassSpecifier> {
+        return None
+    }
+    
     fn parse_type_specifier_qualifier(&mut self) -> Option<TypeSpecifierQualifier> {
+        return None
+    }
+
+    fn parse_init_declarator(&mut self) -> Option<InitDeclarator> {
+        return None
+    }
+
+    fn parse_init_declarator_list(&mut self) -> Option<InitDeclaratorList> {
         return None
     }
 
@@ -229,7 +275,15 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    fn parse_declaration(&mut self) -> Option<Declaration> {
+        return None
+    }
+
     fn parse_expression(&mut self) -> Option<Expression> {
+        return None
+    }
+
+    fn parse_assignment_operator(&mut self) -> Option<AssignmentOperator> {
         return None
     }
 
