@@ -320,7 +320,7 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 
 ```ebnf
 (*External definitions*)
-<translation-unit> ::= <external-declaration>
+<translation-unit> ::= <external-declaration> | <translation-unit> <external-declaration>
 <external-declaration> ::= <function-definition> | <declaration>
 <function-definition> ::= <declaration-specifiers> <declarator> <function-body>
 <function-body> ::= <compound-statement>
@@ -338,26 +338,33 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <AND-expression> ::= <equality-expression>
 <exclusive-OR-expression> ::= <AND-expression>
 <inclusive-OR-expression> ::= <exclusive-OR-expression>
-<logical-AND-expression> ::= <inclusive-OR-expressionj>
+<logical-AND-expression> ::= <inclusive-OR-expression>
 <logical-OR-expression> ::= <logical-AND-expression>
 <conditional-expression> ::= <logical-OR-expression>
-<assignment-expression> ::= <conditional-expression> 
+<assignment-expression> ::= <conditional-expression> | <unary-expression> <assignment-operator> <assignment-expression>
+<assignment-operator> ::= = 
 <expression> ::= <assignment-expression>
 
 (*Declarators*)
+<declaration> ::= <declaration-specifiers> ; | <declaration-specifiers> <init-declarator-list> ;
 <declaration-specifiers> ::= <declaration-specifier> | <declaration-specifier> <declaration-specifiers>
-<declaration-specifier> ::= <type-specifier-qualifier>
+<declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> , <init-declarator>
+<init-declarator> ::= <declarator> | <declarator> = <initializer>
 <type-specifier-qualifier> ::= <type-specifier>
-<type-specifier> ::= void | int
+<storage-class-specifier> ::= typedef
+<type-specifier> ::= void | int | <typedef-name>
 <declarator> ::= <direct-declarator>
 <direct-declarator> ::= <function-declarator> | ( <declarator> ) | <identifier> 
 <function-declarator> ::= <direct-declarator> ( )
+<typedef-name> ::= <identifier>
+<initializer> ::= <assignment-expression>
 
 (*Statements*)
 <unlabeled-statement> ::= <expression-statement> | <jump-statement>
-<compound-statement> ::= { block-item-list} | { }
+<compound-statement> ::= { <block-item-list> } | { }
 <block-item-list> ::= <block-item> | <block-item-list> <block-item>
-<block-item> ::= <unlabeled-statement>
+<block-item> ::= <declaration> | <unlabeled-statement>
 <expression-statement> ::= <expression> ; | ;
 <jump-statement> ::= return ; | return <expression> ;
 
