@@ -17,8 +17,14 @@ pub enum Token {
 #[derive(Debug,PartialEq, Eq)]
 pub enum Keywords {
    Typedef,
-   Int,
    Return,
+   TypeSpecifier(TypeSpecifiers),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum TypeSpecifiers {
+    Int,
+    Void,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -66,13 +72,15 @@ impl<'a> Lexer<'a> {
 
     fn possible_identifier_state(&mut self, mut cur_lexeme: String) -> Token {
         use Keywords::*;
+        use TypeSpecifiers::*;
         let token;
         while self.char_iterator.peek().map_or(false, |c| c.is_alphanumeric() || *c == '_') {
             cur_lexeme.push(self.char_iterator.next().unwrap());
         }
 
         match cur_lexeme.as_str() {
-            "int"     => token = Token::Keyword(Int),
+            "int"     => token = Token::Keyword(TypeSpecifier(Int)),
+            "void"    => token = Token::Keyword(TypeSpecifier(Void)),
             "return"  => token = Token::Keyword(Return),
             "typedef" => token = Token::Keyword(Typedef),
             _         => token = Token::Identifier(cur_lexeme),
@@ -134,6 +142,7 @@ impl<'a> Lexer<'a> {
                 process::exit(1);
             },                    
         }
+        // Aslo return line number
         return token;
     }
 }

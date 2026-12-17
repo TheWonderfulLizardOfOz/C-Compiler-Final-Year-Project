@@ -1,10 +1,11 @@
 use crate::lexer::*;
+use std::{collections::HashMap, process};
 
 // External Definitions
 // TranslationUnit is also the entry point
 pub enum TranslationUnit {
     ExternalDeclaration(ExternalDeclaration),
-    TranslationUnit(Box<TranslationUnit>, ExternalDeclaration),
+    TranslationUnitList(Box<TranslationUnit>, ExternalDeclaration),
 }
 
 pub enum ExternalDeclaration {
@@ -183,11 +184,68 @@ pub enum JumpStatement {
     ReturnExpression(Expression),
 }
 
+// Scope table
+#[derive(Clone, Copy)]
+pub enum SymbolType {
+    VariableOrFunc,
+    Typedef,
+}
+
+struct ScopeTable {
+    parent_scope: Option<Box<ScopeTable>>,
+    symbols: HashMap<String, SymbolType>,
+}
+
+impl ScopeTable {
+    pub fn new(parent_scope: Option<Box<ScopeTable>>) -> Self {
+        let scope_table = ScopeTable {
+            parent_scope,
+            symbols: HashMap::new(),
+        };
+        return scope_table
+    }
+
+    pub fn add_to_scope(&mut self, identifier: &str, symbol_type: SymbolType) {
+        self.symbols.insert(identifier.to_owned(), symbol_type);
+    }
+
+    pub fn new_scope(self) -> ScopeTable {
+        return ScopeTable::new(Some(Box::new(self)))
+    }
+
+    pub fn end_scope(self) -> ScopeTable {
+        match self.parent_scope {
+            Some(scope) => return *scope,
+            None        => {
+                eprintln!("Error! Something has gone wrong should not be able to exit scope");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    pub fn in_current_scope(&self, identifier: &str) -> bool {
+        return self.symbols.contains_key(identifier)
+    }
+
+    pub fn get_symbol_type(&self, identifier: &str) -> Option<SymbolType> {
+        if self.in_current_scope(identifier) {
+            return Some(self.symbols[identifier])
+        }
+        match self.parent_scope.as_deref() {
+            Some(scope) => return scope.get_symbol_type(identifier),
+            None        => return None,
+        }
+    }
+}
+ 
 // Needs lifetime because Lexer needs a lifetime
 pub struct Parser<'a> {
     lexer: Lexer<'a>,
     cur_token: Token,
-    type_vec_stack: Vec<Vec<String>>,
+    // Every time we add to the 
+    scope_table: ScopeTable,
+    lookahead: Vec<Token>, 
+    lookahead_value: i8,
 }
 
 impl<'a> Parser<'a> {
@@ -196,7 +254,9 @@ impl<'a> Parser<'a> {
         let parser = Parser {
             lexer,
             cur_token,
-            type_vec_stack: Vec::new(),
+            scope_table: ScopeTable::new(None),
+            lookahead: Vec::new(),
+            lookahead_value: -1,
         };
         return parser
     }
@@ -208,7 +268,30 @@ impl<'a> Parser<'a> {
 
     // Inspired by llvm kaleidoscope tutorial just makes setting the nexr token easier :)
     fn get_next_token(&mut self) {
-        self.cur_token = self.lexer.get_next_token();   
+        if self.lookahead.is_empty() {
+            self.cur_token = self.lexer.get_next_token();
+        } else {
+            self.cur_token = self.lookahead.remove(0);
+            self.lookahead_value -= 1;
+        }
+    }
+
+    fn set_lookahead(&mut self) {
+        let next_token = self.lexer.get_next_token();
+        self.lookahead.push(next_token);
+        self.lookahead_value += 1;
+    }
+
+    fn get_lookahead(&self, index: i8) -> &Token {
+        return &self.lookahead[index as usize]
+    }
+
+    fn get_active_token(&self) -> &Token {
+        if self.lookahead_value < -1 {
+            return &self.cur_token;
+        } else {
+            return self.get_lookahead(self.lookahead_value)
+        }
     }
 
     fn parse_jump_statement(&mut self) -> Option<JumpStatement> {
@@ -360,8 +443,49 @@ impl<'a> Parser<'a> {
         return None
     }
     
-    // <external-declaration> ::= <function-definition> 
+    /// <external-declaration> ::= <function-definition>  | <declaration>
+    /// Parsing fucntion definition, variable declatation, or typedef
+    // Match to storage class - typedef, static, volatile etc... (optional)
+    // Match to type - int, void, typedef name etc... (So need to chcek) 
+    // Match to identifier check if identifier name is not in typedef for that scope
+    // Opening bracket after means function-definition
+    // Typedef means must be declaration
     fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
+        use Token::*;
+        use Keywords::*;
+
+        // Match to Typespecifier
+        if matches!(self.cur_token, Keyword(Typedef)) {
+            self.set_lookahead();
+        }
+       
+        // Match to Type
+        match self.get_active_token() {
+            Identifier(identifier)    => {
+                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
+                    self.set_lookahead();
+                } else{
+                    eprintln!("Error on line n, unexpexted symbol {}", identifier);
+                    process::exit(1);
+                }
+            },
+            Keyword(TypeSpecifier(_)) => self.set_lookahead(),
+            _                         => {
+                eprintln!("Error on line n, unexpected symbol {:?}", self.get_active_token());
+                process::exit(1); 
+            },
+        }
+
+        // Match to Identifier
+        match self.get_active_token() {
+            Identifier(identifier) => {
+                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
+                    eprintln!("Error on line n, expected Identifier but recieved typedef name");
+                }                    
+            },
+            _ => (),
+        };
+        
         let function_definition = self.parse_function_definition();
         match function_definition {
             Some(x) => {
@@ -373,16 +497,35 @@ impl<'a> Parser<'a> {
         return None
     }
 
-    /// <translation-unit> ::= <external-declaration>
+    /// <translation-unit> ::= <external-declaration> | <translation-unit> <external-declaration>
     pub fn parse_translation_unit(&mut self) -> Option<TranslationUnit> {
+        if matches!(self.cur_token, Token::Eof) {
+            eprintln!("Can't parse an empty file!");
+            return None
+        }
+
+        let mut cur_translation_unit;
+        let mut new_translation_unit;
         let external_declaration = self.parse_external_declaration();
         match external_declaration {
-            Some(x) => {
-                println!("Parsed TranslationUnit -> ExternalDeclaration");
-                return Some(TranslationUnit::ExternalDeclaration(x))
+            Some(x) => cur_translation_unit = Some(TranslationUnit::ExternalDeclaration(x)),
+            None    => {
+                eprintln!("Failed to parse ExternalDefinition");
+                return None
             },
-            None    => eprintln!("Error! Could not parse from start")
         }
-        return None
+        
+        while !matches!(self.cur_token, Token::Eof) {
+            let external_declaration = self.parse_external_declaration();
+            match external_declaration {
+                Some(x) => new_translation_unit = Some(TranslationUnit::TranslationUnitList(Box::new(cur_translation_unit.unwrap()), x)),
+                None    => {
+                    eprintln!("Failed to parse Translation Unit");
+                    return None
+                }
+            }
+            cur_translation_unit = new_translation_unit;
+        }
+        return cur_translation_unit
     }
 }
