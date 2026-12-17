@@ -6,4 +6,7 @@
 
 # Exclude plugins
 .obsidian/plugins/*
+
+# Non relevant files
 Development-notes/To Do Plan.md
+Development-notes/Supervisor Meetings/*
