@@ -443,57 +443,10 @@ impl<'a> Parser<'a> {
         return None
     }
     
-    /// <external-declaration> ::= <function-definition>  | <declaration>
-    /// Parsing fucntion definition, variable declatation, or typedef
-    // Match to storage class - typedef, static, volatile etc... (optional)
-    // Match to type - int, void, typedef name etc... (So need to chcek) 
-    // Match to identifier check if identifier name is not in typedef for that scope
-    // Opening bracket after means function-definition
-    // Typedef means must be declaration
+    /// <external-declaration> ::= <function-definition> | <declaration>
+    // Left factored:
+    // <external-declaration> ::= <declaration-specifiers> <declarator> external-declaration-prime>
     fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
-        use Token::*;
-        use Keywords::*;
-
-        // Match to Typespecifier
-        if matches!(self.cur_token, Keyword(Typedef)) {
-            self.set_lookahead();
-        }
-       
-        // Match to Type
-        match self.get_active_token() {
-            Identifier(identifier)    => {
-                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
-                    self.set_lookahead();
-                } else{
-                    eprintln!("Error on line n, unexpexted symbol {}", identifier);
-                    process::exit(1);
-                }
-            },
-            Keyword(TypeSpecifier(_)) => self.set_lookahead(),
-            _                         => {
-                eprintln!("Error on line n, unexpected symbol {:?}", self.get_active_token());
-                process::exit(1); 
-            },
-        }
-
-        // Match to Identifier
-        match self.get_active_token() {
-            Identifier(identifier) => {
-                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
-                    eprintln!("Error on line n, expected Identifier but recieved typedef name");
-                }                    
-            },
-            _ => (),
-        };
-        
-        let function_definition = self.parse_function_definition();
-        match function_definition {
-            Some(x) => {
-                println!("Parsed ExternalDeclaration -> FunctionDefinition");
-                return Some(ExternalDeclaration::FunctionDefinition(x));
-            },
-            _       => println!("No match"),
-        }
         return None
     }
 

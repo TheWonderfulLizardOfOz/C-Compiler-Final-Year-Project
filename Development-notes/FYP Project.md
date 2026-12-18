@@ -374,7 +374,8 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 - I would research if there is a better way to do this but I am on a plane
 - There are also a few extras because testing would be useless otherwise
 
-```ebnf
+
+```EBNF
 (*External definitions*)
 <translation-unit> ::= <external-declaration> | <translation-unit> <external-declaration>
 <external-declaration> ::= <function-definition> | <declaration>
@@ -382,12 +383,12 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <function-body> ::= <compound-statement>
 
 (*Expressions*)
-<primary-expression> ::= <identifier> | <constant> | ( <expression> )
-<postfix-expression> ::= <primary-expression> | <postfix-expression> ( ) 
+<primary-expression> ::= <identifier> | <constant> | "(" <expression> ")"
+<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" 
 <unary-expression> ::= <postfix-expression>
 <cast-expression> ::= <unary-expression> 
 <multiplicative-expression> ::= <cast-expression>
-<additive-expression> ::= <multiplicative-expression> | <additive-expression> + <multiplicative-expression>
+<additive-expression> ::= <multiplicative-expression> | <additive-expression> "+" <multiplicative-expression>
 <shift-expression> ::= <additive-expression>
 <relational-expression> ::= <shift-expression>
 <equality-expression> ::= <relational-expression>
@@ -398,39 +399,38 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <logical-OR-expression> ::= <logical-AND-expression>
 <conditional-expression> ::= <logical-OR-expression>
 <assignment-expression> ::= <conditional-expression> | <unary-expression> <assignment-operator> <assignment-expression>
-<assignment-operator> ::= = 
+<assignment-operator> ::= "=" 
 <expression> ::= <assignment-expression>
 
 (*Declarators*)
-<declaration> ::= <declaration-specifiers> <init-declarator-list> ;
+<declaration> ::= <declaration-specifiers> <init-declarator-list> ";"
 <declaration-specifiers> ::= <declaration-specifier> | <declaration-specifier> <declaration-specifiers>
 <declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
-<init-declarator-list> ::= <init-declarator> | <init-declarator-list> , <init-declarator>
-<init-declarator> ::= <declarator> | <declarator> = <initializer>
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
+<init-declarator> ::= <declarator> | <declarator> "=" <initializer>
 <type-specifier-qualifier> ::= <type-specifier>
 <storage-class-specifier> ::= typedef
 <type-specifier> ::= void | int | <typedef-name>
 <declarator> ::= <direct-declarator>
-<direct-declarator> ::= <function-declarator> | ( <declarator> ) | <identifier> 
-<function-declarator> ::= <direct-declarator> ( )
+<direct-declarator> ::= <function-declarator> | "(" <declarator> ")" | <identifier> 
+<function-declarator> ::= <direct-declarator> "(" ")"
 <typedef-name> ::= <identifier>
 <initializer> ::= <assignment-expression>
 
 (*Statements*)
 <unlabeled-statement> ::= <expression-statement> | <jump-statement>
-<compound-statement> ::= { <block-item-list> } | { }
+<compound-statement> ::= "{" <block-item-list> "}" | "{" "}"
 <block-item-list> ::= <block-item> | <block-item-list> <block-item>
 <block-item> ::= <declaration> | <unlabeled-statement>
-<expression-statement> ::= <expression> ; | ;
-<jump-statement> ::= return ; | return <expression> ;
-
+<expression-statement> ::= <expression> ";" | ";"
+<jump-statement> ::= "return" ";" | "return" <expression> ";"
 ```
 
 ### 3.2.2 The Parser
 #### 3.2.2.1 Why not use a parser generator
-There are parser generators that exist such as ANTLR, YACC, BISON etc.. why don't I use them ? Because that's boring :)
+There are parser generators that exist such as ANTLR, YACC, BISON etc.. why don't I use them ? Because that's boring :) Am I beginning to have regrets ? Nooo totally not !
 #### 3.2.2.2 Implementing AST in Rust
-The AST will be defined using enums in rust. The advantage of rsut enums is that they can store information so we can have the data be stored as another enum or multiple. And given that in each part of the grammar we only choose one branch it is an intuitive option.
+The parse tree will be defined using enums in rust. The advantage of rust enums is that they can store information so we can have the data be stored as another enum or multiple. And given that in each part of the grammar we only choose one branch it is an intuitive option.
 
 ##### 3.2.2.2.1 Enum node example
 ```Rust
@@ -499,53 +499,111 @@ A predictive parser is a parse where the decision is made on the next few tokens
 My initial attempt at Predictive Recursive Descent came with some flaws as I failed to anticipate that when extending the language my implementation would no longer work and would be very cumbersome. The parsing assumes no brackets are used and the type is only one token, so we know that this can break easily with `long long`. Another case where this would break easily would be with cases such as `static const`. Adapting the parser to these cases would be very cumbersome and cause problems. So the solution is something I initially missed and is to rewrite the grammar as e.g. for both cases we are looking for optional storage specifiers and mandatory type specifiers and identifiers. Rewriting the grammar should also reduce the look-ahead.
 Initial failed code is below.
 ```Rust
- fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
-        use Token::*;
-        use Keywords::*;
+fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
+	use Token::*;
+	use Keywords::*;
 
-        // Match to Typespecifier
-        if matches!(self.cur_token, Keyword(Typedef)) {
-            self.set_lookahead();
-        }
-       
-        // Match to Type
-        match self.get_active_token() {
-            Identifier(identifier)    => {
-                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
-                    self.set_lookahead();
-                } else{
-                    eprintln!("Error on line n, unexpexted symbol {}", identifier);
-                    process::exit(1);
-                }
-            },
-            Keyword(TypeSpecifier(_)) => self.set_lookahead(),
-            _                         => {
-                eprintln!("Error on line n, unexpected symbol {:?}", self.get_active_token());
-                process::exit(1); 
-            },
-        }
+	// Match to Typespecifier
+	if matches!(self.cur_token, Keyword(Typedef)) {
+		self.set_lookahead();
+	}
+   
+	// Match to Type
+	match self.get_active_token() {
+		Identifier(identifier)    => {
+			if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
+				self.set_lookahead();
+			} else{
+				eprintln!("Error on line n, unexpexted symbol {}", identifier);
+				process::exit(1);
+			}
+		},
+		Keyword(TypeSpecifier(_)) => self.set_lookahead(),
+		_                         => {
+			eprintln!("Error on line n, unexpected symbol {:?}", self.get_active_token());
+			process::exit(1); 
+		},
+	}
 
-        // Match to Identifier
-        match self.get_active_token() {
-            Identifier(identifier) => {
-                if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
-                    eprintln!("Error on line n, expected Identifier but recieved typedef name");
-                }                    
-            },
-            _ => (),
-        };
-        
-        let function_definition = self.parse_function_definition();
-        match function_definition {
-            Some(x) => {
-                println!("Parsed ExternalDeclaration -> FunctionDefinition");
-                return Some(ExternalDeclaration::FunctionDefinition(x));
-            },
-            _       => println!("No match"),
-        }
-        return None
-    }
+	// Match to Identifier
+	match self.get_active_token() {
+		Identifier(identifier) => {
+			if matches!(self.scope_table.get_symbol_type(identifier.as_str()), Some(SymbolType::Typedef)) {
+				eprintln!("Error on line n, expected Identifier but recieved typedef name");
+			}                    
+		},
+		_ => (),
+	};
+	// Call the parsing for fucntion definiton or variable depending on results here
+}
 ```
+
+###### 3.2.2.4.1.2 Grammar Rewrites
+For the grammar rewrites the first step is to minimise ambiguities.
+Eliminate left recursion - one method to do this instead is to not perform recursion, instead in these cases use iteration, e.g. the example below for translation unit iterates on each new external declaration.
+```Rust
+/// <translation-unit> ::= <external-declaration> | <translation-unit> <external-declaration>
+pub fn parse_translation_unit(&mut self) -> Option<TranslationUnit> {
+	if matches!(self.cur_token, Token::Eof) {
+		eprintln!("Can't parse an empty file!");
+		return None
+	}
+
+	let mut cur_translation_unit;
+	let mut new_translation_unit;
+	let external_declaration = self.parse_external_declaration();
+	match external_declaration {
+		Some(x) => cur_translation_unit = Some(TranslationUnit::ExternalDeclaration(x)),
+		None    => {
+			eprintln!("Failed to parse ExternalDefinition");
+			return None
+		},
+	}
+	
+	while !matches!(self.cur_token, Token::Eof) {
+		let external_declaration = self.parse_external_declaration();
+		match external_declaration {
+			Some(x) => new_translation_unit = Some(TranslationUnit::TranslationUnitList(Box::new(cur_translation_unit.unwrap()), x)),
+			None    => {
+				eprintln!("Failed to parse Translation Unit");
+				return None
+			}
+		}
+		cur_translation_unit = new_translation_unit;
+	}
+	return cur_translation_unit
+}
+```
+
+After this we can do left factoring. This is a solution for when the decision between two productions is not clear in predictive recursive descent[^1] e.g. if the look-ahead is large. Left factoring is a grammar transformation where the decision can be deferred.
+
+With the following rules we can see for declaration and function definition when going down the grammar both will start with `<declaration-specifiers> <declarator>` where where the divergence is where the function body begins so `<declaration-specifiers>` and `<declarator>` can be declared first. Note that in the full version of the C grammar `<function-body>` can start with an optional `<attribute-specifier-sequence>` this is also the case for `<declaration>` as well but declaration can also be a `<static_assert-declaration>` or an `<attribute-declaration>`. `<static_assert>` can easily be identified with the Token for `static_assert`, and `<attribute-declaration>` is just an `<attribute-specifier-sequence>` with a semi colon.
+```EBNF
+<external-declaration> ::= <function-definition> | <declaration>
+
+<function-definition> ::= <declaration-specifiers> <declarator> <function-body>
+
+<declaration> ::= <declaration-specifiers> <init-declarator-list> ;
+
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> , <init-declarator>
+
+<init-declarator> ::= <declarator> | <declarator> = <initializer>
+```
+With left factoring we can reduce the rules above to the following:
+```EBNF
+<external-declaration> ::= <declaration-specifiers> <declarator> external-declaration-prime>
+
+<external-declaration-prime> ::= <function-definition> | <declaration> ";" | ";"
+
+<function-definition> ::= <function-body>
+
+<declaration> ::= = <initializer> opt(, <init-declarator-list>) | "," <init-declarator-list> 
+
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
+
+<init-declarator> ::= <declarator> opt(= <initializer>)
+```
+Consequences of these changes for the AST, the AST will still follow the structure of the original grammar, and we will still follow one grammar rule per function.
 
 ##### 3.2.2.4.2 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
