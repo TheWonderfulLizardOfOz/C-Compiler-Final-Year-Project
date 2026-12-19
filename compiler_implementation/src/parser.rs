@@ -1,5 +1,7 @@
 use crate::lexer::*;
-use std::{collections::HashMap, process};
+use std::collections::HashMap;
+use Token::*;
+use Punctuators::*;
 
 // External Definitions
 // TranslationUnit is also the entry point
@@ -115,7 +117,7 @@ pub enum DeclarationSpecifier {
 
 pub enum InitDeclaratorList {
     InitDeclarator(InitDeclarator),
-    // InitDeclaratorList(Box<InitDeclaratorList>, InitDeclarator) // InitDeclaratorList, InitDeclarator
+    InitDeclaratorList(Box<InitDeclaratorList>, InitDeclarator) // InitDeclaratorList, InitDeclarator
 }
 
 pub enum InitDeclarator {
@@ -306,11 +308,47 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    /// <block-item-list> ::= <block-item> | <block-item-list> <block-item>
     fn parse_block_item_list(&mut self) -> Option<BlockItemList> {
-        return None
+        let mut block_item;
+        let mut block_item_list;
+
+        block_item = self.parse_block_item();
+        if matches!(block_item, None) {
+            return None
+        }
+
+        block_item_list = BlockItemList::BlockItem(block_item.unwrap());
+        // block-item-list is only ever called by compound statement, but if this returns none need to figure out how to mention expected
+        while !matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
+            block_item = self.parse_block_item();
+            match block_item {
+                Some(x) => block_item_list = BlockItemList::BlockItemList(Box::new(block_item_list), x),
+                None    => return None,
+            }
+        }
+        return Some(block_item_list)
     }
 
+    /// <compound-statement> ::= "{" <block-item-list> "}" | "{" "}"
     fn parse_compound_statement(&mut self) -> Option<CompoundStatement> {
+        if !matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
+            eprintln!("Error: expected {{");
+            return None
+        }
+        self.get_next_token();
+
+        if matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
+            return Some(CompoundStatement::EmptyList)
+        }
+        let block_item_list = self.parse_block_item_list();
+        if matches!(block_item_list, None) {
+            return None
+        }
+        if matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
+            return Some(CompoundStatement::BlockItemList(block_item_list.unwrap()))
+        }
+        eprintln!("Error expected }}");
         return None
     }
 
@@ -434,19 +472,110 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    /// <function-body> ::= <compound-statement>
     fn parse_function_body(&mut self) -> Option<FunctionBody> {
-        return None
+        let compound_statement = self.parse_compound_statement();
+        match compound_statement {
+            Some(x) => return Some(FunctionBody::CompoundStatement(x)),
+            None    => return None,
+        };
     }    
 
-    // <function-definition> ::= <declaration-specifiers> <declarator> <function-body>
-    fn parse_function_definition(&mut self) -> Option<FunctionDefinition> {
-        return None
+    /// <function-definition> ::= <declaration-specifiers> <declarator> <function-body>
+    // Left factord: <function-definition
+    fn parse_function_definition(&mut self, declaration_specifiers: DeclarationSpecifiers, declarator: Declarator) -> Option<FunctionDefinition> {
+        let function_body = self.parse_function_body();
+        match function_body {
+            Some(x) => return Some(FunctionDefinition::Definition(declaration_specifiers, declarator, x)),
+            None    => return None,
+        };
+    }
+
+    /// <init-declarator-list-prime> ::= = <initializer> opt(, <init-declarator-list>) | "," <init-declarator-list> 
+    // Uses functionality of init-declarator-list
+    // Note that I still need to sort out typedef stuff here
+    fn parse_init_declarator_list_prime(&mut self, declarator: Declarator) -> Option<InitDeclaratorList> {
+        let mut cur_init_declarator;
+        let mut cur_init_declarator_list;
+        
+        if matches!(self.cur_token, Punctuator(Equals)) {
+            self.get_next_token();
+            let initialiser = self.parse_initialzer();
+            if matches!(initialiser, None) {
+                eprintln!("Expected an Initializer");
+                return None
+            }
+            cur_init_declarator = Some(InitDeclarator::DeclaratorAssignment(declarator, initialiser.unwrap()));
+        } else {
+            cur_init_declarator = Some(InitDeclarator::Declarator(declarator));
+        }
+
+        cur_init_declarator_list = InitDeclaratorList::InitDeclarator(cur_init_declarator.unwrap());
+        while matches!(self.cur_token, Punctuator(Comma)) {
+            self.get_next_token();
+            cur_init_declarator = self.parse_init_declarator();
+
+            if matches!(cur_init_declarator, None) {
+                eprintln!("Failes to match InitDeclarator");
+                return None
+            }
+            cur_init_declarator_list = InitDeclaratorList::InitDeclaratorList(Box::new(cur_init_declarator_list), cur_init_declarator.unwrap());
+        }
+        
+        return Some(cur_init_declarator_list)
     }
     
     /// <external-declaration> ::= <function-definition> | <declaration>
     // Left factored:
     // <external-declaration> ::= <declaration-specifiers> <declarator> external-declaration-prime>
     fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
+        let declaration_specifiers = self.parse_declaration_specifiers();
+        if matches!(declaration_specifiers, None) {
+            eprintln!("Failed to parse DeclarationSpecifiers");
+            return None
+        }
+
+        let declarator = self.parse_declarator();
+        if matches!(declarator, None) {
+            eprintln!("Failed to parse Declarator");
+        }
+
+        // <external-declaration-prime> ::= <function-definition> | <declaration> ";" | ";"
+        // <function-definition> ::= <function-body> ::= <compound-statement>, compound statement alwars starts with "{"
+        // Need to keep track of function name in typedef
+        if matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
+            // Don't consume {
+            let function_definition = self.parse_function_definition(declaration_specifiers.unwrap(), declarator.unwrap());
+            match function_definition {
+                Some(x) => return Some(ExternalDeclaration::FunctionDefinition(x)),
+                None    => {
+                    eprintln!("Failed to parse Function Definition");
+                    return  None  
+                },
+            }
+        } // ";" case so external-declaration -> declaration -> declaration-specifiers (init-declaratoror-list -> init-declarator -> declarator) ";"
+        else if matches!(self.cur_token, Punctuator(SemiColon)) {
+            self.get_next_token();
+            let init_declarator_list = InitDeclaratorList::InitDeclarator(InitDeclarator::Declarator(declarator.unwrap()));
+            let declaration = Declaration::Declaration(declaration_specifiers.unwrap(), init_declarator_list);
+            // Sort out type def stuff
+            return Some(ExternalDeclaration::Declaration(declaration))
+        } // init-declarator-list-prime ";" case so external-declaration -> declaration -> declaration-sepcifiers (init-declarator-list -> declarator opt(= inisialiser) opt(init-declarator-list)) ; 
+        else {
+            let init_declarator_list = self.parse_init_declarator_list_prime(declarator.unwrap());
+            if matches!(init_declarator_list, None) {
+                eprintln!("Error matching Init Declarator List Prime");
+                return None
+            }
+            let declaration = Declaration::Declaration(declaration_specifiers.unwrap(), init_declarator_list.unwrap());
+            if matches!(self.cur_token, Punctuator(SemiColon)) {
+                self.get_next_token();
+                return Some(ExternalDeclaration::Declaration(declaration))
+            } else {
+                eprintln!("Expected ;");
+            }
+        }
+        
         return None
     }
 

@@ -47,6 +47,7 @@ pub enum Punctuators {
     LeftBracket,
     RightBracket,
     Equals,
+    Comma,
 }
 
 pub struct Lexer<'a> {
@@ -137,6 +138,7 @@ impl<'a> Lexer<'a> {
             ")" => token = Punctuator(LeftBracket),
             "(" => token = Punctuator(RightBracket),
             "=" => token = Punctuator(Equals),
+            "," => token = Punctuator(Comma),
             _   => {
                 eprintln!("Error! Unexpected token {} on line n", cur_lexeme);
                 process::exit(1);

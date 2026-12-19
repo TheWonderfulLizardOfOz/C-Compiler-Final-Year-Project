@@ -583,28 +583,30 @@ With the following rules we can see for declaration and function definition when
 
 <function-definition> ::= <declaration-specifiers> <declarator> <function-body>
 
-<declaration> ::= <declaration-specifiers> <init-declarator-list> ;
+<declaration> ::= <declaration-specifiers> <init-declarator-list> ";"
 
-<init-declarator-list> ::= <init-declarator> | <init-declarator-list> , <init-declarator>
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
 
 <init-declarator> ::= <declarator> | <declarator> = <initializer>
 ```
+
 With left factoring we can reduce the rules above to the following:
 ```EBNF
-<external-declaration> ::= <declaration-specifiers> <declarator> external-declaration-prime>
+<external-declaration> ::= <declaration-specifiers> <declarator> <external-declaration-prime>
 
-<external-declaration-prime> ::= <function-definition> | <declaration> ";" | ";"
+<external-declaration-prime> ::= <function-definition> | <init-declarator-list-prime> ";" | ";"
 
 <function-definition> ::= <function-body>
 
-<declaration> ::= = <initializer> opt(, <init-declarator-list>) | "," <init-declarator-list> 
+<init-declarator-list-prime> ::= "=" <initializer> opt(, <init-declarator-list>) | "," <init-declarator-list> 
 
 <init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
 
 <init-declarator> ::= <declarator> opt(= <initializer>)
 ```
-Consequences of these changes for the AST, the AST will still follow the structure of the original grammar, and we will still follow one grammar rule per function.
+Consequences of these changes for the AST, the AST will still follow the structure of the original grammar, and we will still follow one grammar rule per function, though functions such as `parse_function_body` will take extra arguments for rules that were parsed earlier, and extra functions such as `parse_external_declaration_prime` may be used for code to stay "clean".
 
+In the ISO[^4] `<init-declarator-list>` is only ever called by `<declaration>`. 
 ##### 3.2.2.4.2 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
 
