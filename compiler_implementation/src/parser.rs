@@ -195,7 +195,7 @@ pub enum SymbolType {
 }
 
 struct ScopeTable {
-    parent_scope: Option<Box<&mut ScopeTable>>,
+    parent_scope: Option<Box<ScopeTable>>,
     symbols: HashMap<String, SymbolType>,
 }
 
@@ -218,10 +218,10 @@ impl ScopeTable {
     }
 
     pub fn end_scope(&mut self) {
-        if matches!(self.parent_scope, Some(_)) {
-            *self = *self.parent_scope.unwrap();
+        if let Some(boxed_scope) = self.parent_scope.take() {
+            *self = *boxed_scope;
             return;
-        }
+        };
         
         eprintln!("Error! Something has gone wrong should not be able to exit scope");
         std::process::exit(1);
