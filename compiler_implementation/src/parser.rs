@@ -1,5 +1,6 @@
 use crate::lexer::*;
 use std::collections::HashMap;
+use std::mem;
 use Token::*;
 use Punctuators::*;
 
@@ -194,7 +195,7 @@ pub enum SymbolType {
 }
 
 struct ScopeTable {
-    parent_scope: Option<Box<ScopeTable>>,
+    parent_scope: Option<Box<&mut ScopeTable>>,
     symbols: HashMap<String, SymbolType>,
 }
 
@@ -211,18 +212,19 @@ impl ScopeTable {
         self.symbols.insert(identifier.to_owned(), symbol_type);
     }
 
-    pub fn new_scope(self) -> ScopeTable {
-        return ScopeTable::new(Some(Box::new(self)))
+    pub fn new_scope(&mut self) {
+        let old_scope = mem::replace(self, ScopeTable::new(None));
+        self.parent_scope = Some(Box::new(old_scope));
     }
 
-    pub fn end_scope(self) -> ScopeTable {
-        match self.parent_scope {
-            Some(scope) => return *scope,
-            None        => {
-                eprintln!("Error! Something has gone wrong should not be able to exit scope");
-                std::process::exit(1);
-            }
+    pub fn end_scope(&mut self) {
+        if matches!(self.parent_scope, Some(_)) {
+            *self = *self.parent_scope.unwrap();
+            return;
         }
+        
+        eprintln!("Error! Something has gone wrong should not be able to exit scope");
+        std::process::exit(1);
     }
 
     pub fn in_current_scope(&self, identifier: &str) -> bool {
@@ -304,6 +306,7 @@ impl<'a> Parser<'a> {
         return None
     }
 
+    /// <block-item> ::= <declaration> | <unlabled-statement>
     fn parse_block_item(&mut self) -> Option<BlockItem> {
         return None
     }
@@ -320,6 +323,7 @@ impl<'a> Parser<'a> {
 
         block_item_list = BlockItemList::BlockItem(block_item.unwrap());
         // block-item-list is only ever called by compound statement, but if this returns none need to figure out how to mention expected
+        // There is the question of how can it tell if the error is from a missing right curly brace ? Maybe insert the token on error in block item ?
         while !matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
             block_item = self.parse_block_item();
             match block_item {
@@ -338,11 +342,16 @@ impl<'a> Parser<'a> {
         }
         self.get_next_token();
 
+        // Parse <compound-statement> ::= "{" "}"
         if matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
             return Some(CompoundStatement::EmptyList)
         }
+
+        // Parse <compound-statement> ::= "{" <block-item-list> "}"
+        self.scope_table.new_scope();
         let block_item_list = self.parse_block_item_list();
         if matches!(block_item_list, None) {
+            self.scope_table.end_scope();
             return None
         }
         if matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
