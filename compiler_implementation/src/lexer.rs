@@ -16,7 +16,7 @@ pub enum Token {
 
 #[derive(Debug,PartialEq, Eq)]
 pub enum Keywords {
-   Typedef,
+   StorageClassSpecifier(StorageClassSpecifiers),
    Return,
    TypeSpecifier(TypeSpecifiers),
 }
@@ -25,6 +25,11 @@ pub enum Keywords {
 pub enum TypeSpecifiers {
     Int,
     Void,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StorageClassSpecifiers {
+    Typedef,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -74,6 +79,7 @@ impl<'a> Lexer<'a> {
     fn possible_identifier_state(&mut self, mut cur_lexeme: String) -> Token {
         use Keywords::*;
         use TypeSpecifiers::*;
+        use StorageClassSpecifiers::*;
         let token;
         while self.char_iterator.peek().map_or(false, |c| c.is_alphanumeric() || *c == '_') {
             cur_lexeme.push(self.char_iterator.next().unwrap());
@@ -83,7 +89,7 @@ impl<'a> Lexer<'a> {
             "int"     => token = Token::Keyword(TypeSpecifier(Int)),
             "void"    => token = Token::Keyword(TypeSpecifier(Void)),
             "return"  => token = Token::Keyword(Return),
-            "typedef" => token = Token::Keyword(Typedef),
+            "typedef" => token = Token::Keyword(StorageClassSpecifier(Typedef)),
             _         => token = Token::Identifier(cur_lexeme),
         }
         
