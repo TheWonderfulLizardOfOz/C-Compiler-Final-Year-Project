@@ -412,8 +412,11 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <storage-class-specifier> ::= typedef
 <type-specifier> ::= void | int | <typedef-name>
 <declarator> ::= <direct-declarator>
-<direct-declarator> ::= <function-declarator> | "(" <declarator> ")" | <identifier> 
-<function-declarator> ::= <direct-declarator> "(" ")"
+<direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
+<function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
+<parameter-type-list> ::= <parameter-list>
+<parameter-list> ::= <parameter-declaration> "," <parameter-declaration>
+<parameter-declaration> ::= <declaration-specifiers>
 <typedef-name> ::= <identifier>
 <initializer> ::= <assignment-expression>
 
@@ -607,6 +610,13 @@ With left factoring we can reduce the rules above to the following:
 Consequences of these changes for the AST, the AST will still follow the structure of the original grammar, and we will still follow one grammar rule per function, though functions such as `parse_function_body` will take extra arguments for rules that were parsed earlier, and extra functions such as `parse_external_declaration_prime` may be used for code to stay "clean".
 
 In the ISO[^4] `<init-declarator-list>` is only ever called by `<declaration>`. 
+
+###### 3.2.2.4.1.3 Dealing with the typedef ambiguity
+We need to add identifiers to the scope table every time a declaration is parsed or when a function definition is parsed.
+
+My solution involves a scope table so that we can check the scope when a new variable/function is declared or type is used to check if the identifier used is in fact a typedef identifier.
+
+TO DO: put in and explain scope table code
 ##### 3.2.2.4.2 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
 
