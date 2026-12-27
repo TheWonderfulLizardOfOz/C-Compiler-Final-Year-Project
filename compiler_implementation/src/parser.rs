@@ -411,8 +411,8 @@ impl<'a> Parser<'a> {
         // Parse <compound-statement> ::= "{" <block-item-list> "}"
         self.scope_table.new_scope();
         let block_item_list = self.parse_block_item_list();
+        self.scope_table.end_scope();
         if matches!(block_item_list, None) {
-            self.scope_table.end_scope();
             return None
         }
         if matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
@@ -731,7 +731,11 @@ impl<'a> Parser<'a> {
 
     /// <function-body> ::= <compound-statement>
     fn parse_function_body(&mut self) -> Option<FunctionBody> {
+        // Enter function outer scope (parameters are in the outer scope)
+        self.scope_table.new_scope();
         let compound_statement = self.parse_compound_statement();
+        // End function outer scope
+        self.scope_table.end_scope();
         match compound_statement {
             Some(x) => return Some(FunctionBody::CompoundStatement(x)),
             None    => return None,
