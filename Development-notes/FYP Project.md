@@ -429,6 +429,56 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <jump-statement> ::= "return" ";" | "return" <expression> ";"
 ```
 
+#### 3.2.1.1 Grammar Update 27.12.2026
+I am reducing the grammar to be less parallel to the C ISO in order to make development less cumbersome.
+```EBNF
+(*External definitions*)
+<translation-unit> ::= <external-declaration> | <translation-unit> <external-declaration>
+<external-declaration> ::= <function-definition> | <declaration>
+<function-definition> ::= <declaration-specifiers> <declarator> <function-body>
+<function-body> ::= <compound-statement>
+
+(*Expressions*)
+<primary-expression> ::= <identifier> | <constant> | "(" <expression> ")"
+
+<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression "(" <argument-expression-list> ")"
+
+<argument-expression-list> ::= <argument-expression> | <argument-expression-list> "," <assignment-expression>
+
+<multiplicative-expression> ::= <postfix-expression> | <multiplicative-expression> "*" <postfix-expression> | <multiplicative-expression> "/" <postfix-expression>
+
+<additive-expression> ::= <multiplicative-expression> | <additive-expression> "+" <multiplicative-expression> | <additive-expression> "-" <multiplicative-expression>
+
+<assignment-expression> ::= <additive-expression> | <postfix-expression> "=" <assignment-expression>
+
+<expression> ::= <assignment-expression>
+
+(*Declarators*)
+<declaration> ::= <declaration-specifiers> <init-declarator-list> ";"
+<declaration-specifiers> ::= <declaration-specifier> | <declaration-specifier> <declaration-specifiers>
+<declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
+<init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
+<init-declarator> ::= <declarator> | <declarator> "=" <initializer>
+<type-specifier-qualifier> ::= <type-specifier>
+<storage-class-specifier> ::= typedef
+<type-specifier> ::= void | int | <typedef-name>
+<declarator> ::= <direct-declarator>
+<direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
+<function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
+<parameter-type-list> ::= <parameter-lsit>
+<parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+<parameter-declaration> ::= <declaration-specifiers> <declaration>
+<typedef-name> ::= <identifier>
+<initializer> ::= <assignment-expression>
+
+(*Statements*)
+<unlabeled-statement> ::= <expression-statement> | <jump-statement>
+<compound-statement> ::= "{" <block-item-list> "}" | "{" "}"
+<block-item-list> ::= <block-item> | <block-item-list> <block-item>
+<block-item> ::= <declaration> | <unlabeled-statement>
+<expression-statement> ::= <expression> ";" | ";"
+<jump-statement> ::= "return" ";" | "return" <expression> ";"
+```
 ### 3.2.2 The Parser
 #### 3.2.2.1 Why not use a parser generator
 There are parser generators that exist such as ANTLR, YACC, BISON etc.. why don't I use them ? Because that's boring :) Am I beginning to have regrets ? Nooo totally not !
@@ -495,10 +545,9 @@ pub enum IntegerConstant {
 The first problem that will come up with a parser is `typedef` as in any type declared with `typedef` will be read by the lexer as an `identifer` rather than a type. A common solution is to have the parser hold a scope table to keep track of identifiers (so a reduced syntax table).
 
 To test any solution I come up for this I will extend the Grammar that I have already defined to include `typedef` and will allow the lexer to lex it as well.
-#### 3.2.2.4 Top Down Parser
-##### 3.2.2.4.1 Predictive Recursive Descent
+#### 3.2.2.4 Predictive Recursive Descent
 A predictive parser is a parse where the decision is made on the next few tokens e.g. if we are in external definitions and the next tokens cant be used to form a function/variable definition or a type def the parse can throw an error or decide which direction to parse in base on these information. So look ahead is generally 1 or two depending on the rule. There is no backtracking once a decision is made it is done, so the look-ahead is used to know exactly which path to take. We will go with this for the top down
-###### 3.2.2.4.1.1 First error found while doing Predictive Recursive Descent
+##### 3.2.2.4.1 First error found while doing Predictive Recursive Descent
 My initial attempt at Predictive Recursive Descent came with some flaws as I failed to anticipate that when extending the language my implementation would no longer work and would be very cumbersome. The parsing assumes no brackets are used and the type is only one token, so we know that this can break easily with `long long`. Another case where this would break easily would be with cases such as `static const`. Adapting the parser to these cases would be very cumbersome and cause problems. So the solution is something I initially missed and is to rewrite the grammar as e.g. for both cases we are looking for optional storage specifiers and mandatory type specifiers and identifiers. Rewriting the grammar should also reduce the look-ahead.
 Initial failed code is below.
 ```Rust
@@ -541,7 +590,7 @@ fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
 }
 ```
 
-###### 3.2.2.4.1.2 Grammar Rewrites
+##### 3.2.2.4.2 Grammar Rewrites
 For the grammar rewrites the first step is to minimise ambiguities.
 Eliminate left recursion - one method to do this instead is to not perform recursion, instead in these cases use iteration, e.g. the example below for translation unit iterates on each new external declaration.
 ```Rust
@@ -649,7 +698,7 @@ Here `<function-declarator>` also starts with an `<identifier>` so we must parse
 <parameter-declaration> ::= <declaration-specifiers> <identifier>
 ```
 This solution allows us to parse identifier first and check for a left bracket to determine which branch to take.
-###### 3.2.2.4.1.3 Dealing with the typedef ambiguity
+##### 3.2.2.4.3 Dealing with the typedef ambiguity
 We need to add identifiers to the scope table every time a declaration is parsed or when a function definition is parsed.
 
 My solution involves a scope table so that we can check the scope when a new variable/function is declared or type is used to check if the identifier used is in fact a typedef identifier.
@@ -687,12 +736,10 @@ The following grammar rules are used for creating a new variable/function (so wh
 `<parameter-declaration>`, `<direct-declarator>`, `<function-declarator>`
 
 TO DO: put in and explain scope table code
-##### 3.2.2.4.2 Adaptive Look ahead
+#### 3.2.2.5 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
 
 Adaptive look ahead involves making 'simulations' at decision points where the parser spawns sub parsers to select the best path.
-
-#### 3.2.2.5 Bottom Up Parser
 
 
 ## 3.3 Semantic Analyser
