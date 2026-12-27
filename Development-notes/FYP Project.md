@@ -414,9 +414,9 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <declarator> ::= <direct-declarator>
 <direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
 <function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
-<parameter-type-list> ::= <parameter-list>
-<parameter-list> ::= <parameter-declaration> "," <parameter-declaration>
-<parameter-declaration> ::= <declaration-specifiers>
+<parameter-type-list> ::= <parameter-lsit>
+<parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+<parameter-declaration> ::= <declaration-specifiers> <declaration>
 <typedef-name> ::= <identifier>
 <initializer> ::= <assignment-expression>
 
@@ -611,6 +611,44 @@ Consequences of these changes for the AST, the AST will still follow the structu
 
 In the ISO[^4] `<init-declarator-list>` is only ever called by `<declaration>`. 
 
+Another case is below:
+```EBNF
+<direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
+
+<function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
+
+<parameter-type-list> ::= <parameter-list>
+
+<parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+
+<parameter-declaration> ::= <declaration-specifiers> <declaration>
+```
+
+However in this case we won't be left factoring the entire section and instead we will be modifying the grammar to match our use case of a subset of C and then left factor. 
+```EBNF
+<direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
+
+<function-declarator> ::= <identifier> "(" ")" | <identifier> "(" <parameter-list> ")"
+
+<parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+
+<parameter-declaration> ::= <declaration-specifiers> <identifier>
+```
+Furthermore to reduce the length of the AST `<parameter-type-list>` is removed and we go straight to `<parameter-list>`. This is a decision taken as I don't want to spend too long on the parser as it is already taking a long time.
+
+Here `<function-declarator>` also starts with an `<identifier>` so we must parse the `<identifier>` first so with left factoring the grammar above becomes:
+```EBNF
+<direct-declarator> ::= "(" <declarator> ")" | <identifier> <direct-declarator-prime> 
+
+<direct-declarator-prime> ::= Opt("(" <function-declarator>)
+
+<function-declarator> ::= ")" | <parameter-list> ")"
+
+<parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+
+<parameter-declaration> ::= <declaration-specifiers> <identifier>
+```
+This solution allows us to parse identifier first and check for a left bracket to determine which branch to take.
 ###### 3.2.2.4.1.3 Dealing with the typedef ambiguity
 We need to add identifiers to the scope table every time a declaration is parsed or when a function definition is parsed.
 

@@ -149,7 +149,21 @@ pub enum Declarator {
 pub enum DirectDeclarator {
     Identifier(String),
     BracketedDeclarator(Box<Declarator>),
-    
+    FunctionDeclarator(FunctionDeclarator),
+}
+
+pub enum FunctionDeclarator {
+    ParameterlessFunction(String),
+    ParameteredFunction(String, ParameterList),
+}
+
+pub enum ParameterList {
+    ParameterDeclaration(ParameterDeclaration),
+    ParameterList(Box<ParameterList>, ParameterDeclaration),
+}
+
+pub enum ParameterDeclaration {
+    ParameterDeclaration(DeclarationSpecifiers, String),
 }
 
 pub enum Initializer {
@@ -430,8 +444,68 @@ impl<'a> Parser<'a> {
         }
         return None
     }
+
+    /// <parameter-declaration> ::= <declaration-specifiers> <identifier>
+    fn parse_parameter_declaration(&mut self) -> Option<ParameterDeclaration> {
+        let declaration_specifiers = self.parse_declaration_specifiers();
+        if matches!(declaration_specifiers, None) {
+            return None
+        }
+
+        match &self.cur_token {
+            Identifier(x) => {
+                let parameter_declaration = Some(ParameterDeclaration::ParameterDeclaration(declaration_specifiers.unwrap(), x.to_owned()));
+                self.get_next_token();
+                return parameter_declaration
+            },
+            _ => {
+                eprintln!("Unexpected token {:?}", self.cur_token);
+                self.parsing_error = true;
+            }
+        }
+        return None
+    } 
+
+    /// <parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
+    fn parse_parameter_list(&mut self) -> Option<ParameterList> {
+        let first_item = self.parse_parameter_declaration();
+        if matches!(first_item, None) {
+            return None
+        }
+
+        let mut cur_list = ParameterList::ParameterDeclaration(first_item.unwrap());
+        // Loop while a comma is found as the previous will tokens will be consumed every time
+        while matches!(self.cur_token, Punctuator(Comma)) {
+            self.get_next_token();
+            if let Some(parameter_declaration) = self.parse_parameter_declaration().take() {
+                cur_list = ParameterList::ParameterList(Box::new(cur_list), parameter_declaration);
+            } else  {
+                return None
+            }
+        }
+        return Some(cur_list)
+    }
+
+    /// <function-declarator> ::= <identifier> "(" ")" | <identifier> "(" <parameter-list> ")"
+    // We already have the identifier and know that the current token is a "("
+    fn parse_function_declarator(&mut self, identifier: String) -> Option<FunctionDeclarator> {
+        // Consume the left bracket
+        self.get_next_token();
+        if matches!(self.cur_token, Punctuator(RightBracket)) {
+            return Some(FunctionDeclarator::ParameterlessFunction(identifier))
+        } 
+
+        if let Some(parameter_list) = self.parse_parameter_list().take() {
+            if matches!(self.cur_token, Punctuator(RightBracket)) {
+                return Some(FunctionDeclarator::ParameteredFunction(identifier, parameter_list))
+            }
+        }
+
+        println!("Error! expeected a ) but there was none");
+        return None
+    }
     
-    /// <direct-declarator> ::= "(" <declarator> ")" | <identifier> 
+    /// <direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
     fn parse_direct_declarator(&mut self) -> Option<DirectDeclarator> {
         use Punctuators::*;
         
@@ -439,7 +513,12 @@ impl<'a> Parser<'a> {
             Identifier(x) => {
                 let identifier = x.to_owned();
                 self.get_next_token();
-                return Some(DirectDeclarator::Identifier(identifier))
+                if !matches!(self.cur_token, Punctuator(LeftBracket)) {
+                    return Some(DirectDeclarator::Identifier(identifier))
+                }
+                if let Some(function_declarator) = self.parse_function_declarator(identifier) {
+                    return Some(DirectDeclarator::FunctionDeclarator(function_declarator))
+                } 
             },
             Punctuator(LeftBracket) => {
                 // Avoid uneccessary recursion on the case of ((((( <declarator>  )))))
