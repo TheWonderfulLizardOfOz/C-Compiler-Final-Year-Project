@@ -53,12 +53,16 @@ pub enum Punctuators {
     RightBracket,
     Equals,
     Comma,
+    DoubleEquals,
+    ForwardSlash,
+    Minus,
+    Star,
 }
 
 pub struct Lexer<'a> {
     input_file: &'a str,
     char_iterator: Peekable<Chars<'a>>,
-    // matches: HashMap<TokenCategory, Regex>,
+    line_number: u128,
 }
 
 // 'a avoids copying the string
@@ -67,6 +71,7 @@ impl<'a> Lexer<'a> {
         let lexer = Lexer {
             input_file,
             char_iterator: input_file.chars().peekable(),
+            line_number : 1,
         };
 
         return lexer;
@@ -105,7 +110,7 @@ impl<'a> Lexer<'a> {
         if self.char_iterator.peek().map_or(false, |c| c.is_alphabetic()) {
             // Error state : e.g. 1011aaaa is not valid
             cur_lexeme.push(self.char_iterator.next().unwrap());
-            eprintln!("Error on line n (line numbers not implemented): {}", cur_lexeme);
+            eprintln!("Error on line {} unexpected lexeme {}", self.line_number, cur_lexeme);
             process::exit(1);
         }
         return Token::Constant(Integer(DecimalConstant(cur_lexeme.parse::<u128>().unwrap())));
@@ -119,6 +124,9 @@ impl<'a> Lexer<'a> {
 
         // find next non whitespace
         while self.char_iterator.peek().map_or(false, |c| c.is_whitespace()) {
+            if self.char_iterator.peek().map_or(false, |c| *c == '\n') {
+                self.line_number += 1;
+            }
             self.char_iterator.next();
         }
 
@@ -143,14 +151,24 @@ impl<'a> Lexer<'a> {
             "+" => token = Punctuator(Plus),
             ")" => token = Punctuator(LeftBracket),
             "(" => token = Punctuator(RightBracket),
-            "=" => token = Punctuator(Equals),
+            "=" => {
+                if self.char_iterator.peek().map_or(false, |c| *c == '=') {
+                     cur_lexeme.push(self.char_iterator.next().unwrap());
+                     token = Punctuator(DoubleEquals);
+                } else {
+                    token = Punctuator(Equals);
+                }
+            },
             "," => token = Punctuator(Comma),
+            "-" => token = Punctuator(Minus),
+            "/" => token = Punctuator(ForwardSlash),
+            "*" => token = Punctuator(Star),
             _   => {
                 eprintln!("Error! Unexpected token {} on line n", cur_lexeme);
                 process::exit(1);
             },                    
         }
-        // Aslo return line number
+        // Also return line number
         return token;
     }
 }
