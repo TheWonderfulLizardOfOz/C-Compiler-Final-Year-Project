@@ -585,7 +585,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // <type-sepcifier-qualifier> ::= <type-specifier>
+    /// <type-sepcifier-qualifier> ::= <type-specifier>
     fn parse_type_specifier_qualifier(&mut self) -> Option<TypeSpecifierQualifier> {
         let type_specifier = self.parse_type_specifier();
 
@@ -597,12 +597,40 @@ impl<'a> Parser<'a> {
         return Some(TypeSpecifierQualifier::TypeSpecifier(type_specifier.unwrap()))
     }
 
+    /// <init-declarator> ::= <declarator> | <declarator> = <initializer>
     fn parse_init_declarator(&mut self) -> Option<InitDeclarator> {
+        if let Some(declarator) = self.parse_declarator().take() {
+            match self.cur_token {
+                Punctuator(Plus) => {
+                    // Consume token
+                    self.get_next_token();
+                    if let Some(initialiser) = self.parse_initialzer() {
+                        return Some(InitDeclarator::DeclaratorAssignment(declarator, initialiser))
+                    }
+                },
+                _ => return Some(InitDeclarator::Declarator(declarator)),
+            }
+        }
         return None
     }
 
+    /// <init-declarator-list> ::= <init-declarator> | <init-declarator-list> "," <init-declarator>
     fn parse_init_declarator_list(&mut self) -> Option<InitDeclaratorList> {
-        return None
+        let first_declarator = self.parse_init_declarator();
+
+        if matches!(first_declarator, None) {
+            return None
+        }
+
+        let mut cur_list = InitDeclaratorList::InitDeclarator(first_declarator.unwrap());
+        while matches!(self.cur_token, Punctuator(Comma)) {
+            if let Some(init_declarator) = self.parse_init_declarator().take() {
+                cur_list = InitDeclaratorList::InitDeclaratorList(Box::new(cur_list), init_declarator);
+            } else {
+                return None
+            }
+        }
+        return Some(cur_list)
     }
 
     /// <declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
