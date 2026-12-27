@@ -53,7 +53,6 @@ pub enum Punctuators {
     RightBracket,
     Equals,
     Comma,
-    DoubleEquals,
     ForwardSlash,
     Minus,
     Star,
@@ -151,14 +150,7 @@ impl<'a> Lexer<'a> {
             "+" => token = Punctuator(Plus),
             ")" => token = Punctuator(LeftBracket),
             "(" => token = Punctuator(RightBracket),
-            "=" => {
-                if self.char_iterator.peek().map_or(false, |c| *c == '=') {
-                     cur_lexeme.push(self.char_iterator.next().unwrap());
-                     token = Punctuator(DoubleEquals);
-                } else {
-                    token = Punctuator(Equals);
-                }
-            },
+            "=" => token = Punctuator(Equals),
             "," => token = Punctuator(Comma),
             "-" => token = Punctuator(Minus),
             "/" => token = Punctuator(ForwardSlash),
