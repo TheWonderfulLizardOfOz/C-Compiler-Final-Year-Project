@@ -1,6 +1,7 @@
 use crate::lexer::*;
 use std::collections::HashMap;
 use std::mem;
+use std::str::Matches;
 use Token::*;
 use Punctuators::*;
 
@@ -324,7 +325,11 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// <jump-statement> ::= "return" ";" | "return" <expression> ";"
+    // Already know that current token is return
     fn parse_jump_statement(&mut self) -> Option<JumpStatement> {
+        // Consume "return"
+        self.get_next_token();
         match self.cur_token {
             Punctuator(SemiColon) => {
                 self.get_next_token();
@@ -333,6 +338,7 @@ impl<'a> Parser<'a> {
             _ => {
                 if let Some(expression) = self.parse_expression().take() {
                     if matches!(self.cur_token, Punctuator(SemiColon)) {
+                        self.get_next_token();
                         return Some(JumpStatement::ReturnExpression(expression))
                     } else {
                         eprintln!("Error! Expected ;");
@@ -416,6 +422,7 @@ impl<'a> Parser<'a> {
 
         // Parse <compound-statement> ::= "{" "}"
         if matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
+            self.get_next_token();
             return Some(CompoundStatement::EmptyList)
         }
 
@@ -426,7 +433,8 @@ impl<'a> Parser<'a> {
         if matches!(block_item_list, None) {
             return None
         }
-        if matches!(self.cur_token, Punctuator(LeftCurlyBrace)) {
+        if matches!(self.cur_token, Punctuator(RightCurlyBrace)) {
+            self.get_next_token();
             return Some(CompoundStatement::BlockItemList(block_item_list.unwrap()))
         }
         eprintln!("Error expected }}");
@@ -513,11 +521,13 @@ impl<'a> Parser<'a> {
         // Consume the left bracket
         self.get_next_token();
         if matches!(self.cur_token, Punctuator(RightBracket)) {
+            self.get_next_token();
             return Some(FunctionDeclarator::ParameterlessFunction(identifier))
         } 
 
         if let Some(parameter_list) = self.parse_parameter_list().take() {
             if matches!(self.cur_token, Punctuator(RightBracket)) {
+                self.get_next_token();
                 return Some(FunctionDeclarator::ParameteredFunction(identifier, parameter_list))
             }
         }
@@ -591,15 +601,22 @@ impl<'a> Parser<'a> {
         return None
     }
 
-    /// <tyoe-specifier> ::= void | int | <type-defname>
-    // At this point we already know that the current token if it is an identifier is a typedef name
+    /// <type-specifier> ::= void | int | <type-defname>
+    // At this point we already know that the current token if it is an identifier is a typedef name just need to make sure it is in scope
     fn parse_type_specifier(&mut self) -> Option<TypeSpecifier> {
         // Next token is called in callee so no need to consume (Token should be consumed in this function but it is cleaner later)
         // The difference between the lexer and parser typespecifier being a matter of plurality is an issue
         match &self.cur_token {
             Keyword(Keywords::TypeSpecifier(TypeSpecifiers::Void)) => return Some(TypeSpecifier::Void),
             Keyword(Keywords::TypeSpecifier(TypeSpecifiers::Int))  => return Some(TypeSpecifier::Int),
-            Identifier(x) => return Some(TypeSpecifier::TypedefName(x.to_owned())),         
+            Identifier(x) => {
+                if self.scope_table.is_typedef(x) {
+                    return Some(TypeSpecifier::TypedefName(x.to_owned()));
+                } 
+                eprintln!("Error! Expected a type but received an identifier {}", x);
+                self.parsing_error = true;
+                return None
+            }        
             _ => return None,
         }
     }
@@ -627,8 +644,11 @@ impl<'a> Parser<'a> {
         if matches!(type_specifier, None) {
             // With predicitve parsing we shouldn't be here but error message in case
             eprintln!("Error! Unexpected Token {:?}", self.cur_token);
+            self.parsing_error = true;
             return None
         }
+        // Consume type
+        self.get_next_token();
         return Some(TypeSpecifierQualifier::TypeSpecifier(type_specifier.unwrap()))
     }
 
@@ -636,7 +656,7 @@ impl<'a> Parser<'a> {
     fn parse_init_declarator(&mut self) -> Option<InitDeclarator> {
         if let Some(declarator) = self.parse_declarator().take() {
             match self.cur_token {
-                Punctuator(Plus) => {
+                Punctuator(Equals) => {
                     // Consume token
                     self.get_next_token();
                     if let Some(initialiser) = self.parse_initialzer() {
@@ -659,6 +679,8 @@ impl<'a> Parser<'a> {
 
         let mut cur_list = InitDeclaratorList::InitDeclarator(first_declarator.unwrap());
         while matches!(self.cur_token, Punctuator(Comma)) {
+            // consume comma
+            self.get_next_token();
             if let Some(init_declarator) = self.parse_init_declarator().take() {
                 cur_list = InitDeclaratorList::InitDeclaratorList(Box::new(cur_list), init_declarator);
             } else {
@@ -669,7 +691,7 @@ impl<'a> Parser<'a> {
     }
 
     /// <declaration-specifier> ::= <storage-class-specifier> | <type-specifier-qualifier>
-    fn parse_declaration_specifier(&mut self) -> Option<DeclarationSpecifier> {
+    fn parse_declaration_specifier(&mut self, first_pass: bool) -> Option<DeclarationSpecifier> {
         match self.cur_token {
             Identifier(_) | Keyword(Keywords::TypeSpecifier(_)) => {
                 if let Some(type_specifier) = self.parse_type_specifier_qualifier().take() {
@@ -682,8 +704,10 @@ impl<'a> Parser<'a> {
                 }
             },
             _ => {
-                eprintln!("Error unexpected token {:?}", self.cur_token);
-                self.parsing_error = true;
+                if first_pass {
+                    eprintln!("Error unexpected token {:?}", self.cur_token);
+                    self.parsing_error = true;
+                }
             }
         }
         
@@ -698,7 +722,7 @@ impl<'a> Parser<'a> {
         // reset typedef_flag
         self.typedef_flag = false;
         
-        let first_specifier = self.parse_declaration_specifier();
+        let first_specifier = self.parse_declaration_specifier(true);
         if matches!(first_specifier, None) {
             return None
         }
@@ -708,7 +732,7 @@ impl<'a> Parser<'a> {
         }
 
         let mut cur_specifiers = DeclarationSpecifiers::DeclarationSpecifierSingle(first_specifier.unwrap());
-        while let Some(cur_specifier) = self.parse_declaration_specifier().take() {
+        while let Some(cur_specifier) = self.parse_declaration_specifier(false).take() {
             if matches!(cur_specifier, StorageClasSpecifier(Typedef)) {
                 self.typedef_flag = true;
             }
@@ -729,6 +753,13 @@ impl<'a> Parser<'a> {
             return None
         }
 
+        if !matches!(self.cur_token, Punctuator(SemiColon)) {
+            eprintln!("Error! Expected ;");
+            self.parsing_error = true;
+            return None
+        }
+
+        self.get_next_token();
         return Some(Declaration::Declaration(declaration_specifiers.unwrap(), init_declarator_list.unwrap()))
     }
 
