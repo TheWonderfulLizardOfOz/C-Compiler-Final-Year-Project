@@ -654,6 +654,38 @@ We need to add identifiers to the scope table every time a declaration is parsed
 
 My solution involves a scope table so that we can check the scope when a new variable/function is declared or type is used to check if the identifier used is in fact a typedef identifier.
 
+To know if the current declaration is a `typedef` when parsing `<declaration-specifiers>` we use a flag to check if `typedef` is used, every time we parse `<declaration-specifiers>` this flag will be reset.
+
+```Rust
+fn parse_declaration_specifiers(&mut self) -> Option<DeclarationSpecifiers> {
+	use DeclarationSpecifier::*;
+	use StorageClassSpecifier::*;
+	// reset typedef_flag
+	self.typedef_flag = false;
+	
+	let first_specifier = self.parse_declaration_specifier();
+	if matches!(first_specifier, None) {
+		return None
+	}
+
+	if matches!(first_specifier, Some(StorageClasSpecifier(Typedef))) {
+		self.typedef_flag = true;
+	}
+
+	let mut cur_specifiers = DeclarationSpecifiers::DeclarationSpecifierSingle(first_specifier.unwrap());
+	while let Some(cur_specifier) = self.parse_declaration_specifier().take() {
+		if matches!(cur_specifier, StorageClasSpecifier(Typedef)) {
+			self.typedef_flag = true;
+		}
+		cur_specifiers = DeclarationSpecifiers::DeclarationSepcifierList(cur_specifier, Box::new(cur_specifiers));
+	}
+	return Some(cur_specifiers)
+}
+```
+
+The following grammar rules are used for creating a new variable/function (so when we add to the scope table):
+`<parameter-declaration>`, `<direct-declarator>`, `<function-declarator>`
+
 TO DO: put in and explain scope table code
 ##### 3.2.2.4.2 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).

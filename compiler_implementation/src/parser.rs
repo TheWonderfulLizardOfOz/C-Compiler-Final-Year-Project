@@ -254,6 +254,14 @@ impl ScopeTable {
             None        => return None,
         }
     }
+
+    pub fn is_typedef_in_cur_scope(&self, identifier: &str) -> bool {
+        return self.in_current_scope(identifier) && matches!(self.get_symbol_type(identifier), Some(SymbolType::Typedef))
+    }
+
+    pub fn is_typedef(&self, identifier: &str) -> bool {
+        return matches!(self.get_symbol_type(identifier), Some(SymbolType::Typedef))
+    }
 }
  
 // Needs lifetime because Lexer needs a lifetime
@@ -265,6 +273,7 @@ pub struct Parser<'a> {
     lookahead: Vec<Token>, 
     lookahead_value: i8,
     parsing_error: bool,
+    typedef_flag: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -277,6 +286,7 @@ impl<'a> Parser<'a> {
             lookahead: Vec::new(),
             lookahead_value: -1,
             parsing_error: false,
+            typedef_flag: false,
         };
         return parser
     }
@@ -351,7 +361,8 @@ impl<'a> Parser<'a> {
                 return None
             },
             Identifier(x) => {
-                if matches!(self.scope_table.get_symbol_type(&x), Some(SymbolType::Typedef)) {
+                // The identifier might actually be a type
+                if self.scope_table.is_typedef(x) {
                     if let Some(declaration) = self.parse_declaration().take() {
                         return Some(BlockItem::Declaration(declaration))
                     }
@@ -454,7 +465,17 @@ impl<'a> Parser<'a> {
 
         match &self.cur_token {
             Identifier(x) => {
+                if self.scope_table.is_typedef_in_cur_scope(x) {
+                    eprintln!("Error! {} is a type not an Identifier in current scope", x);
+                    self.parsing_error = true;
+                    return None    
+                }
                 let parameter_declaration = Some(ParameterDeclaration::ParameterDeclaration(declaration_specifiers.unwrap(), x.to_owned()));
+                if self.typedef_flag {
+                    self.scope_table.add_to_scope(x, SymbolType::Typedef);
+                } else {
+                    self.scope_table.add_to_scope(x, SymbolType::VariableOrFunc);
+                }
                 self.get_next_token();
                 return parameter_declaration
             },
@@ -511,6 +532,20 @@ impl<'a> Parser<'a> {
         
         match &self.cur_token {
             Identifier(x) => {
+                // Check if identifier is actually  a type
+                if self.scope_table.is_typedef_in_cur_scope(x) {
+                    eprintln!("Error! {} is declared as a type in current scope", x);
+                    self.parsing_error = true;
+                    return None
+                } 
+                // otherwise add identifier to scope table (double declarations will be caught in next phase)
+                else if self.typedef_flag {
+                    self.scope_table.add_to_scope(x, SymbolType::Typedef);
+                }
+                else {
+                    self.scope_table.add_to_scope(x, SymbolType::VariableOrFunc);
+                }
+                
                 let identifier = x.to_owned();
                 self.get_next_token();
                 if !matches!(self.cur_token, Punctuator(LeftBracket)) {
@@ -658,13 +693,25 @@ impl<'a> Parser<'a> {
     /// <declaration-specifiers> ::= <declaration-specifier> | <declaration-specifier> <declaration-specifiers>
     // Important to note that this is the only case there the list is on the left rather than the right
     fn parse_declaration_specifiers(&mut self) -> Option<DeclarationSpecifiers> {
+        use DeclarationSpecifier::*;
+        use StorageClassSpecifier::*;
+        // reset typedef_flag
+        self.typedef_flag = false;
+        
         let first_specifier = self.parse_declaration_specifier();
         if matches!(first_specifier, None) {
             return None
         }
 
+        if matches!(first_specifier, Some(StorageClasSpecifier(Typedef))) {
+            self.typedef_flag = true;
+        }
+
         let mut cur_specifiers = DeclarationSpecifiers::DeclarationSpecifierSingle(first_specifier.unwrap());
         while let Some(cur_specifier) = self.parse_declaration_specifier().take() {
+            if matches!(cur_specifier, StorageClasSpecifier(Typedef)) {
+                self.typedef_flag = true;
+            }
             cur_specifiers = DeclarationSpecifiers::DeclarationSepcifierList(cur_specifier, Box::new(cur_specifiers));
         }
         return Some(cur_specifiers)
