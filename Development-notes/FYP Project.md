@@ -285,29 +285,73 @@ fn number_state(&mut self, mut token: Token, mut cur_lexeme: String) -> Token {
 ```
 
 Unlike the `possible_identifier_state` the `number_state` assumes that the token will definitely be a number, currently it only checks for alphabet numbers and throws an error if it is, later when floats are involved will check for multiple decimal places.
-### 3.1.12 Testing the lexer on BasicAdd.c
+
+### 3.1.12 Tests
+#### 3.1.12.1 Testing the lexer on BasicAdd.c
 The code can be run using `cargo run --bin c_lexer ../examples/BasicAdd.c`
 
 (I have done all these test just don't have a screenshot, + I should probably implement test cases in Rust)
-#### 3.1.12.1 Test 1 - Run Correctly on BasicAdd.c
+#### 3.1.12.2 Test 1 - Run Correctly on BasicAdd.c (Passed)
 In the image below we can see the output that is as expected.
-![[BasicAddLexerRes.png|358]]
+![[BasicAddLexerPass.png|177]]
 
-#### 3.1.12.2 Test 2 - `inti`
-`inti` should be detected as an `Identifier` and not a `KeywordInt`.
+#### 3.1.12.3 Test 2 - `inti` (Passed)
+```C
+int inti() {
+    return 1 + 1;
+}
+```
+`inti` should be detected as an `Identifier` and not a `KeywordInt`.  In the image below we can see that we get the desired result of `inti` being correctly tokenised to an Identifier.
+![[InitiLexerPass.png|282]]
 
-#### 3.1.12.3 Test 3 - `123123a`
-The lexer should reject `123123a` as this is not a valid token and therefore should report an error.
 
-#### 3.1.12.4 Test 4 -  `$`
-The lexer should reject `$` as it is not a valid lexeme for a token and should therefore report an error.
+#### 3.1.12.4 Test 3 - `123123a` (Passed)
+The lexer should reject `123123a` as this is not a valid token and therefore should report an error The expected result is error on line 2
+```C
+int main() {
+    return 123123a + 1;
+}
+```
+As expected an error is detected on line 2
+![[123123aLexerErrorPass.png|337]]
 
-#### 3.1.12.5 Test 5 - Accept Identifier with Underscore
+#### 3.1.12.5 Test 4 -  `$` (Passed)
+The lexer should reject `$` as it is not a valid lexeme for a token and should therefore report an error. Should raise an error on line 2.
+```C
+int main() {
+    return 1 $ + 1;
+}
+```
+![[UnexpectedLexemePass.png|333]]
+
+#### 3.1.12.6 Test 5 - Accept Identifier with Underscore (Passed)
 The lexer should accept an identifier with an underscore e.g. `main_underscore`.
-
-#### 3.1.12.6 Test 6 - No Space Between Plus
+```C
+int main_underscore() {
+    return 1 + 1;
+}
+```
+![[UnderscoreIdentifierLexerPass.png|292]]
+#### 3.1.12.7 Test 6 - No Space Between Plus (Passed)
+```C
+int main() {
+    return 1+1;
+}
+```
 The lexer should read `1+1` as 3 separate tokens.
+![[SpereatedAddLexerPass.png|281]]
 
+#### 3.1.12.8 Test 7 - Line number correctly tracked for errors (Passed)
+```C
+
+
+
+void main() {
+    @
+}
+```
+This should raise an error on line 5.
+![[LineNumberErrorLexerPass2.png|353]]
 ### 3.1.13 V0.1.1 Update
 Rename `TokenCategory` to `Token` and have `Token` be contain other enums for different categories, and hold a value if needed (e.g. in `DecimalConstant` and `Identifier`, add lexing  for `typedef` and assignment operations. This new `Token` matches ISO grammar better and will hopefully allow for a smoother transition into parsing.
 
@@ -365,6 +409,11 @@ int main() {
     return add;
 }
 ```
+
+### 3.1.14 V0.1.2 Update
+On the 27th of December the lexer was updated to include line numbers. Line numbers are tracked with a field in the struct and is implemented every time a new line character is found. Tracking line numbers will allow for better error communication
+![[LineNumberErrorLexerPass.png|393]]
+
 ## 3.2 Syntax Analyser
 The phase where we use the parser.
 ### 3.2.1 Defining the Grammar

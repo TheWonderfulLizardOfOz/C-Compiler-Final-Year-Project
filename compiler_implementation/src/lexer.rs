@@ -156,7 +156,7 @@ impl<'a> Lexer<'a> {
             "/" => token = Punctuator(ForwardSlash),
             "*" => token = Punctuator(Star),
             _   => {
-                eprintln!("Error! Unexpected token {} on line n", cur_lexeme);
+                eprintln!("Error! Unexpected lexeme {} on line {}", cur_lexeme, self.line_number);
                 process::exit(1);
             },                    
         }
