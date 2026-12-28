@@ -1,7 +1,6 @@
 use crate::lexer::*;
 use std::collections::HashMap;
 use std::mem;
-use std::str::Matches;
 use Token::*;
 use Punctuators::*;
 
@@ -33,71 +32,32 @@ pub enum PrimaryExpression {
     BracketedExpression(Box<Expression>), // PrimaryExpression -> Expression -> ... ->  PrimaryExpression
 }
 
-pub enum PostFixExpression {
+pub enum PostfixExpression {
     PrimaryExpression(PrimaryExpression),
-    FunctionCall(Box<PostFixExpression>),
+    FunctionCall(Box<PostfixExpression>),
+    FunctionCallArguments(Box<PostfixExpression>, Box<ArgumentExpressionList>),
 }
 
-pub enum UnaryExpression {
-    PostFixExpression(PostFixExpression),
-}
-
-pub enum CastExpression {
-    UnaryExpression(UnaryExpression),
+pub enum ArgumentExpressionList {
+    AssignmentExpression(AssignmentExpression),
+    AssignmentList(Box<ArgumentExpressionList>, AssignmentExpression),
 }
 
 pub enum MultiplicativeExpression {
-    CastExpression(CastExpression),
+    PostfixExpression(PostfixExpression),
+    Multiplication(Box<MultiplicativeExpression>, PostfixExpression),
+    Division(Box<MultiplicativeExpression>, PostfixExpression),
 }
 
 pub enum AdditiveExpression {
     MultiplicativeExpression(MultiplicativeExpression),
     Addition(Box<AdditiveExpression>, MultiplicativeExpression),
-}
-
-pub enum ShiftExpression {
-    AdditiveExpression(AdditiveExpression),
-}
-
-pub enum RelationalExpression {
-    ShiftExpression(ShiftExpression),
-}
-
-pub enum EqualityExpression {
-    RelationalExpression(RelationalExpression),
-}
-
-pub enum ANDExpression {
-    EqualityExpression(EqualityExpression),
-}
-
-pub enum ExclusiveORExpression {
-    ANDExpression(ANDExpression),
-}
-
-pub enum InclusiveORExpression {
-    ExclusiveORExpression(ExclusiveORExpression),
-}
-
-pub enum LogicalANDExpression {
-    InclusiveORExpression(InclusiveORExpression),
-}
-
-pub enum LogicalORExpression {
-    LogicalANDExpression(LogicalANDExpression),
-}
-
-pub enum ConditionalExpression {
-    LogicalORExpression(LogicalORExpression),
+    Subtraction(Box<AdditiveExpression>, MultiplicativeExpression),
 }
 
 pub enum AssignmentExpression {
-    ConditionalExpression(ConditionalExpression),
-    Assignment(UnaryExpression, AssignmentOperator, Box<AssignmentExpression>),
-}
-
-pub enum AssignmentOperator {
-    Equals,
+    AdditiveExpression(AdditiveExpression),
+    Assignment(PostfixExpression, Box<AssignmentExpression>),
 }
 
 pub enum Expression {
@@ -767,50 +727,10 @@ impl<'a> Parser<'a> {
         return None
     }
 
-    fn parse_assignment_operator(&mut self) -> Option<AssignmentOperator> {
-        return None
-    }
-
     fn parse_assignment_expression(&mut self) -> Option<AssignmentExpression> {
         return None
     }
-
-    fn parse_conditional_expression(&mut self) -> Option<ConditionalExpression> {
-        return None
-    }
-
-    fn parse_logical_OR_expression(&mut self) -> Option<LogicalORExpression> {
-        return None
-    }
-
-    fn parse_logical_AND_expression(&mut self) -> Option<LogicalANDExpression> {
-        return None
-    }
-
-    fn parse_inclusive_OR_expression(&mut self) -> Option<InclusiveORExpression> {
-        return None
-    }
-
-    fn parse_exclusive_OR_expression(&mut self) -> Option<ExclusiveORExpression> {
-        return None
-    }
-
-    fn parse_AND_expression(&mut self) -> Option<ANDExpression> {
-        return None
-    }
-
-    fn parse_equality_expression(&mut self) -> Option<EqualityExpression> {
-        return None
-    }
-
-    fn parse_relational_expression(&mut self) -> Option<RelationalExpression> {
-        return None
-    }
-
-    fn parse_shift_expression(&mut self) -> Option<ShiftExpression> {
-        return None
-    }
-
+    
     fn parse_additive_expression(&mut self) -> Option<AdditiveExpression> {
         return None
     }
@@ -819,15 +739,7 @@ impl<'a> Parser<'a> {
         return None
     }
 
-    fn parse_cast_expression(&mut self) -> Option<CastExpression> {
-        return None
-    }
-
-    fn parse_unary_expression(&mut self) -> Option<UnaryExpression> {
-        return None
-    }
-
-    fn parse_post_fix_expression(&mut self) -> Option<PostFixExpression> {
+    fn parse_postfix_expression(&mut self) -> Option<PostfixExpression> {
         return None
     }
 

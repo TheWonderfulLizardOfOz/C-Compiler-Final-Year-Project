@@ -63,6 +63,8 @@ ALL(\*) strategy
 - Accepts any CFG that does not contain direct or hidden left recursion
 	- adaptive predict analyses the grammar to construct a look ahead DFA instead pf comparing the lookahead to a statically computed token set
 		- Takes a nonterminal and parser call stack as parameters and returns the prodicated production number or throws an exception if there is no viable producition
+
+# Pratt Parsing
 # References
 [^1]: Afroozeh, Ali, and Anastasia Izmaylova. "One parser to rule them all." _2015 ACM International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward!)_. 2015.
 [^2]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis

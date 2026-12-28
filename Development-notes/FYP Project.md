@@ -120,7 +120,7 @@ pub union AttributeValue {
 pub struct Token {
 	category : TokenCategory,
 	attribute_value : Option<AttributeValue>,
-	symbole_table_entry : Option<&SymbolTableEntry> // Only if using symbol table in 
+	symbol_table_entry : Option<&SymbolTableEntry> // Only if using symbol table in 
 }
 ```
 
@@ -463,7 +463,7 @@ The grammar defined here will be adapted from section A.13 of The C Programming 
 <declarator> ::= <direct-declarator>
 <direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
 <function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
-<parameter-type-list> ::= <parameter-lsit>
+<parameter-type-list> ::= <parameter-list>
 <parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
 <parameter-declaration> ::= <declaration-specifiers> <declaration>
 <typedef-name> ::= <identifier>
@@ -490,9 +490,9 @@ I am reducing the grammar to be less parallel to the C ISO in order to make deve
 (*Expressions*)
 <primary-expression> ::= <identifier> | <constant> | "(" <expression> ")"
 
-<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression "(" <argument-expression-list> ")"
+<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression> "(" <argument-expression-list> ")"
 
-<argument-expression-list> ::= <argument-expression> | <argument-expression-list> "," <assignment-expression>
+<argument-expression-list> ::= <assignment-expression> | <argument-expression-list> "," <assignment-expression>
 
 <multiplicative-expression> ::= <postfix-expression> | <multiplicative-expression> "*" <postfix-expression> | <multiplicative-expression> "/" <postfix-expression>
 
@@ -513,10 +513,10 @@ I am reducing the grammar to be less parallel to the C ISO in order to make deve
 <type-specifier> ::= void | int | <typedef-name>
 <declarator> ::= <direct-declarator>
 <direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
-<function-declarator> ::= <direct-declarator> "(" ")" | <direct-declarator> "(" <parameter-type-list> ")"
-<parameter-type-list> ::= <parameter-lsit>
+<function-declarator> ::= <identifier> "(" ")" | <identifier> "(" <parameter-list> ")"
+<parameter-type-list> ::= <parameter-list>
 <parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
-<parameter-declaration> ::= <declaration-specifiers> <declaration>
+<parameter-declaration> ::= <declaration-specifiers> <identifier>
 <typedef-name> ::= <identifier>
 <initializer> ::= <assignment-expression>
 
@@ -747,6 +747,39 @@ Here `<function-declarator>` also starts with an `<identifier>` so we must parse
 <parameter-declaration> ::= <declaration-specifiers> <identifier>
 ```
 This solution allows us to parse identifier first and check for a left bracket to determine which branch to take.
+
+In this we must also resolve the brackets as we could end up with a very large recursive depth every time a `(` is read when in `<direct-declarator>` so to avoid the case of a large recursive depth when met with `(((((((((... <declarator ...)))))))))` we merge the left brackets together and count their occurrences so that we know how many to consume once done. Th solution is shown below where we count the occurrences of left brackets before the declarator and consume them in one go. Then once `<declarator>` has been parsed we can count the occurrences of closing brackets and if there are too few an error can be raised.
+```Rust
+fn parse_direct_declarator(&mut self) -> Option<DirectDeclarator> {
+	use Punctuators::*;
+	
+	match &self.cur_token {
+		....
+		Punctuator(LeftBracket) => {
+			let mut bracket_count = 0;
+			while matches!(self.cur_token, Punctuator(LeftBracket)) {
+				bracket_count += 1;
+				self.get_next_token();
+			}
+			
+			if let Some(declarator) = self.parse_declarator().take() {
+				while matches!(self.cur_token, Punctuator(RightBracket)) && bracket_count > 0{
+					bracket_count -= 1;
+					self.get_next_token();
+				}
+				if bracket_count == 0 {
+					return Some(DirectDeclarator::BracketedDeclarator(Box::new(declarator)))
+				} else if bracket_count > 0 {
+					eprintln!("Error! Expected a )");
+				}
+			}
+		},
+		_ => eprintln!("Unexpected Token {:?}", self.cur_token),
+	}
+	self.parsing_error = true;
+	return None
+}
+```
 ##### 3.2.2.4.3 Dealing with the typedef ambiguity
 We need to add identifiers to the scope table every time a declaration is parsed or when a function definition is parsed.
 
@@ -784,8 +817,81 @@ fn parse_declaration_specifiers(&mut self) -> Option<DeclarationSpecifiers> {
 The following grammar rules are used for creating a new variable/function (so when we add to the scope table):
 `<parameter-declaration>`, `<direct-declarator>`, `<function-declarator>`
 
-TO DO: put in and explain scope table code
-#### 3.2.2.5 Adaptive Look ahead
+#### 3.2.2.5 Scope Table
+To solve the `typedef` ambiguity I implemented a scope table, I chose to do this rather than the lexer hack as I wanted to keep a layer of separation between the lexer and parser. The scope table acts as a very limited symbol table where we store `identifier` names in a hashmap for each scope. The key is the `identifier` and the `SymbolType` is the value.
+
+`SymbolType` separates `identifers` into 2 categories, `Typedef` and `VariableOrFunc` we don't separate the latter as at this point we don't really care.
+
+```Rust
+// Scope table
+#[derive(Clone, Copy)]
+pub enum SymbolType {
+    VariableOrFunc,
+    Typedef,
+}
+
+struct ScopeTable {
+    parent_scope: Option<Box<ScopeTable>>,
+    symbols: HashMap<String, SymbolType>,
+}
+
+impl ScopeTable {
+    pub fn new(parent_scope: Option<Box<ScopeTable>>) -> Self {
+        let scope_table = ScopeTable {
+            parent_scope,
+            symbols: HashMap::new(),
+        };
+        return scope_table
+    }
+    
+    pub fn add_to_scope(&mut self, identifier: &str, symbol_type: SymbolType) {
+        self.symbols.insert(identifier.to_owned(), symbol_type);
+    }
+```
+
+Each scope points to its `parent_scope` so that it can be recovered when scope is finished. `parent_scope` doesn't point to the child scope as we have no need for the child scope once the scope is over.
+```Rust
+pub fn new_scope(&mut self) {
+	let old_scope = mem::replace(self, ScopeTable::new(None));
+	self.parent_scope = Some(Box::new(old_scope));
+}
+
+pub fn end_scope(&mut self) {
+	if let Some(boxed_scope) = self.parent_scope.take() {
+		*self = *boxed_scope;
+		return;
+	};
+	
+	eprintln!("Error! Something has gone wrong should not be able to exit scope");
+	std::process::exit(1);
+}
+```
+
+The following functions are helper functions allowing us to easily know information about a symbol.
+```Rust
+pub fn in_current_scope(&self, identifier: &str) -> bool {
+	return self.symbols.contains_key(identifier)
+}
+
+pub fn get_symbol_type(&self, identifier: &str) -> Option<SymbolType> {
+	if self.in_current_scope(identifier) {
+		return Some(self.symbols[identifier])
+	}
+	match self.parent_scope.as_deref() {
+		Some(scope) => return scope.get_symbol_type(identifier),
+		None        => return None,
+	}
+}
+
+pub fn is_typedef_in_cur_scope(&self, identifier: &str) -> bool {
+	return self.in_current_scope(identifier) && matches!(self.get_symbol_type(identifier), Some(SymbolType::Typedef))
+}
+
+pub fn is_typedef(&self, identifier: &str) -> bool {
+	return matches!(self.get_symbol_type(identifier), Some(SymbolType::Typedef))
+}
+```
+#### 3.2.2.6 Adaptive Look ahead
 During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
 
 Adaptive look ahead involves making 'simulations' at decision points where the parser spawns sub parsers to select the best path.
