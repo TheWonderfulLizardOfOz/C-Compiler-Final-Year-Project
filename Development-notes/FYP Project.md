@@ -287,15 +287,12 @@ fn number_state(&mut self, mut token: Token, mut cur_lexeme: String) -> Token {
 Unlike the `possible_identifier_state` the `number_state` assumes that the token will definitely be a number, currently it only checks for alphabet numbers and throws an error if it is, later when floats are involved will check for multiple decimal places.
 
 ### 3.1.12 Tests
-#### 3.1.12.1 Testing the lexer on BasicAdd.c
-The code can be run using `cargo run --bin c_lexer ../examples/BasicAdd.c`
-
-(I have done all these test just don't have a screenshot, + I should probably implement test cases in Rust)
-#### 3.1.12.2 Test 1 - Run Correctly on BasicAdd.c (Passed)
+The tests can be run using `cargo run --bin c_lexer ../examples/<file-name>`
+#### 3.1.12.1 Test 1 - Run Correctly on BasicAdd.c (Passed)
 In the image below we can see the output that is as expected.
 ![[BasicAddLexerPass.png|177]]
 
-#### 3.1.12.3 Test 2 - `inti` (Passed)
+#### 3.1.12.2 Test 2 - `inti` (Passed)
 ```C
 int inti() {
     return 1 + 1;
@@ -305,7 +302,7 @@ int inti() {
 ![[InitiLexerPass.png|282]]
 
 
-#### 3.1.12.4 Test 3 - `123123a` (Passed)
+#### 3.1.12.3 Test 3 - `123123a` (Passed)
 The lexer should reject `123123a` as this is not a valid token and therefore should report an error The expected result is error on line 2
 ```C
 int main() {
@@ -315,7 +312,7 @@ int main() {
 As expected an error is detected on line 2
 ![[123123aLexerErrorPass.png|337]]
 
-#### 3.1.12.5 Test 4 -  `$` (Passed)
+#### 3.1.12.4 Test 4 -  `$` (Passed)
 The lexer should reject `$` as it is not a valid lexeme for a token and should therefore report an error. Should raise an error on line 2.
 ```C
 int main() {
@@ -324,7 +321,7 @@ int main() {
 ```
 ![[UnexpectedLexemePass.png|333]]
 
-#### 3.1.12.6 Test 5 - Accept Identifier with Underscore (Passed)
+#### 3.1.12.5 Test 5 - Accept Identifier with Underscore (Passed)
 The lexer should accept an identifier with an underscore e.g. `main_underscore`.
 ```C
 int main_underscore() {
@@ -332,7 +329,7 @@ int main_underscore() {
 }
 ```
 ![[UnderscoreIdentifierLexerPass.png|292]]
-#### 3.1.12.7 Test 6 - No Space Between Plus (Passed)
+#### 3.1.12.6 Test 6 - No Space Between Plus (Passed)
 ```C
 int main() {
     return 1+1;
@@ -341,7 +338,7 @@ int main() {
 The lexer should read `1+1` as 3 separate tokens.
 ![[SpereatedAddLexerPass.png|281]]
 
-#### 3.1.12.8 Test 7 - Line number correctly tracked for errors (Passed)
+#### 3.1.12.7 Test 7 - Line number correctly tracked for errors (Passed)
 ```C
 
 
@@ -490,7 +487,7 @@ I am reducing the grammar to be less parallel to the C ISO in order to make deve
 (*Expressions*)
 <primary-expression> ::= <identifier> | <constant> | "(" <expression> ")"
 
-<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression> "(" <argument-expression-list> ")"
+<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression> "(" <argument-expression-list> ")" | <postfix-expression> "++" | <postfix-expression> "--"
 
 <argument-expression-list> ::= <assignment-expression> | <argument-expression-list> "," <assignment-expression>
 
@@ -514,7 +511,6 @@ I am reducing the grammar to be less parallel to the C ISO in order to make deve
 <declarator> ::= <direct-declarator>
 <direct-declarator> ::= "(" <declarator> ")" | <identifier> | <function-declarator>
 <function-declarator> ::= <identifier> "(" ")" | <identifier> "(" <parameter-list> ")"
-<parameter-type-list> ::= <parameter-list>
 <parameter-list> ::= <parameter-declaration> | <parameter-list> "," <parameter-declaration>
 <parameter-declaration> ::= <declaration-specifiers> <identifier>
 <typedef-name> ::= <identifier>
@@ -594,9 +590,26 @@ pub enum IntegerConstant {
 The first problem that will come up with a parser is `typedef` as in any type declared with `typedef` will be read by the lexer as an `identifer` rather than a type. A common solution is to have the parser hold a scope table to keep track of identifiers (so a reduced syntax table).
 
 To test any solution I come up for this I will extend the Grammar that I have already defined to include `typedef` and will allow the lexer to lex it as well.
-#### 3.2.2.4 Predictive Recursive Descent
-A predictive parser is a parse where the decision is made on the next few tokens e.g. if we are in external definitions and the next tokens cant be used to form a function/variable definition or a type def the parse can throw an error or decide which direction to parse in base on these information. So look ahead is generally 1 or two depending on the rule. There is no backtracking once a decision is made it is done, so the look-ahead is used to know exactly which path to take. We will go with this for the top down
-##### 3.2.2.4.1 First error found while doing Predictive Recursive Descent
+
+So with the typedef ambiguity we want the parser to be able to parse the following ([[TypeDefAdd.c]]):
+```C
+typedef int Newint;
+
+int main() {
+    Newint add = 1 + 1;
+    return add;
+}
+```
+
+#### 3.2.2.4 Adaptive Look ahead
+During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
+
+Adaptive look ahead involves making 'simulations' at decision points where the parser spawns sub parsers to select the best path. Each sub parser goes through the input in lockstep and the sole survivor at a minimum look ahead depth is selected. The parsers also memoize the results to build up a cache for faster runtimes. Semantic predicates are used to choose between ambiguous interpretations e.g. used for type death. The Grammar must not have any left recursion from this as the CFG is used to construct a lookahead DFA instead of comparing the lookahead to a statically computed token set. [^5]
+
+This is a very rough description of ALL and there is much more to it. Ultimately it is very efficient however given that I am implementing this parser by hand implementing this would be it's own masters project.
+#### 3.2.2.5 Predictive Recursive Descent
+A predictive parser is a parse where the decision is made on the next few tokens e.g. if we are in external definitions and the next tokens cant be used to form a function/variable definition or a type def the parse can throw an error or decide which direction to parse in base on these information. So look ahead is generally 1 or two depending on the rule. There is no backtracking once a decision is made it is done, so the look-ahead is used to know exactly which path to take. We will go with this for the top down parser.
+##### 3.2.2.5.1 First error found while doing Predictive Recursive Descent
 My initial attempt at Predictive Recursive Descent came with some flaws as I failed to anticipate that when extending the language my implementation would no longer work and would be very cumbersome. The parsing assumes no brackets are used and the type is only one token, so we know that this can break easily with `long long`. Another case where this would break easily would be with cases such as `static const`. Adapting the parser to these cases would be very cumbersome and cause problems. So the solution is something I initially missed and is to rewrite the grammar as e.g. for both cases we are looking for optional storage specifiers and mandatory type specifiers and identifiers. Rewriting the grammar should also reduce the look-ahead.
 Initial failed code is below.
 ```Rust
@@ -639,7 +652,7 @@ fn parse_external_declaration(&mut self) -> Option<ExternalDeclaration> {
 }
 ```
 
-##### 3.2.2.4.2 Grammar Rewrites
+##### 3.2.2.5.2 Grammar Rewrites
 For the grammar rewrites the first step is to minimise ambiguities.
 Eliminate left recursion - one method to do this instead is to not perform recursion, instead in these cases use iteration, e.g. the example below for translation unit iterates on each new external declaration.
 ```Rust
@@ -679,6 +692,7 @@ pub fn parse_translation_unit(&mut self) -> Option<TranslationUnit> {
 After this we can do left factoring. This is a solution for when the decision between two productions is not clear in predictive recursive descent[^1] e.g. if the look-ahead is large. Left factoring is a grammar transformation where the decision can be deferred.
 
 With the following rules we can see for declaration and function definition when going down the grammar both will start with `<declaration-specifiers> <declarator>` where where the divergence is where the function body begins so `<declaration-specifiers>` and `<declarator>` can be declared first. Note that in the full version of the C grammar `<function-body>` can start with an optional `<attribute-specifier-sequence>` this is also the case for `<declaration>` as well but declaration can also be a `<static_assert-declaration>` or an `<attribute-declaration>`. `<static_assert>` can easily be identified with the Token for `static_assert`, and `<attribute-declaration>` is just an `<attribute-specifier-sequence>` with a semi colon.
+
 ```EBNF
 <external-declaration> ::= <function-definition> | <declaration>
 
@@ -780,7 +794,7 @@ fn parse_direct_declarator(&mut self) -> Option<DirectDeclarator> {
 	return None
 }
 ```
-##### 3.2.2.4.3 Dealing with the typedef ambiguity
+##### 3.2.2.5.3 Dealing with the typedef ambiguity
 We need to add identifiers to the scope table every time a declaration is parsed or when a function definition is parsed.
 
 My solution involves a scope table so that we can check the scope when a new variable/function is declared or type is used to check if the identifier used is in fact a typedef identifier.
@@ -817,7 +831,7 @@ fn parse_declaration_specifiers(&mut self) -> Option<DeclarationSpecifiers> {
 The following grammar rules are used for creating a new variable/function (so when we add to the scope table):
 `<parameter-declaration>`, `<direct-declarator>`, `<function-declarator>`
 
-#### 3.2.2.5 Scope Table
+#### 3.2.2.6 Scope Table
 To solve the `typedef` ambiguity I implemented a scope table, I chose to do this rather than the lexer hack as I wanted to keep a layer of separation between the lexer and parser. The scope table acts as a very limited symbol table where we store `identifier` names in a hashmap for each scope. The key is the `identifier` and the `SymbolType` is the value.
 
 `SymbolType` separates `identifers` into 2 categories, `Typedef` and `VariableOrFunc` we don't separate the latter as at this point we don't really care.
@@ -850,6 +864,7 @@ impl ScopeTable {
 ```
 
 Each scope points to its `parent_scope` so that it can be recovered when scope is finished. `parent_scope` doesn't point to the child scope as we have no need for the child scope once the scope is over.
+
 ```Rust
 pub fn new_scope(&mut self) {
 	let old_scope = mem::replace(self, ScopeTable::new(None));
@@ -868,6 +883,7 @@ pub fn end_scope(&mut self) {
 ```
 
 The following functions are helper functions allowing us to easily know information about a symbol.
+
 ```Rust
 pub fn in_current_scope(&self, identifier: &str) -> bool {
 	return self.symbols.contains_key(identifier)
@@ -891,12 +907,29 @@ pub fn is_typedef(&self, identifier: &str) -> bool {
 	return matches!(self.get_symbol_type(identifier), Some(SymbolType::Typedef))
 }
 ```
-#### 3.2.2.6 Adaptive Look ahead
-During discussion in supervisor meeting [[17-11-2026]], we determined that a top down parser would not work exactly like the theory as with in the Programming Languages Principles Design and Implementation module. A common method to implement a Top Down Parser is adaptive look ahead (using ANTLR rather than implementing it).
 
-Adaptive look ahead involves making 'simulations' at decision points where the parser spawns sub parsers to select the best path.
+#### 3.2.2.7 Pratt Parsing
+```EBNF
+(*Expressions*)
+<primary-expression> ::= <identifier> | <constant> | "(" <expression> ")"
+
+<postfix-expression> ::= <primary-expression> | <postfix-expression> "(" ")" | <postfix-expression> "(" <argument-expression-list> ")"
+
+<argument-expression-list> ::= <assignment-expression> | <argument-expression-list> "," <assignment-expression>
+
+<multiplicative-expression> ::= <postfix-expression> | <multiplicative-expression> "*" <postfix-expression> | <multiplicative-expression> "/" <postfix-expression>
+
+<additive-expression> ::= <multiplicative-expression> | <additive-expression> "+" <multiplicative-expression> | <additive-expression> "-" <multiplicative-expression>
+
+<assignment-expression> ::= <additive-expression> | <postfix-expression> "=" <assignment-expression>
+
+<expression> ::= <assignment-expression>
+```
+When dealing with operator precedence a common solution is Pratt Parsing. (Interestingly the person who came up with Pratt Parsing, seems to not be a big fan of Automata and BNFs[^6]).
 
 
+#### 3.2.2.8 Panic Mode
+When the parser runs into an error it should keep on going how? Maybe go to next time a semi colon is used or closing curly bracket?
 ## 3.3 Semantic Analyser
 
 ## 3.4 Intermediate Code Generator
@@ -906,10 +939,10 @@ Adaptive look ahead involves making 'simulations' at decision points where the p
 ## 3.6 Code Generator
 
 ## 3.7 Machine-Dependent Code Optimiser
-
 # 4 References
 [^1]: Aho, Lam, Sethi, Ullman, 2014, Compilers Principles, Techniques, and Tools Second Edition
 [^2]: Andrew W.Appel, 1997, Modern Compiler Implementation in C
 [^3]: Brian Kernighan, Dennis Ritchiem, 1998, The C Programming Language (2nd Edition)
 [^4]: Jean Heyd Meneide, Freek Wiedijk, Janurary 2024, ISO/IEC 9899:2024 (en) - N3220 working draft
-[^5]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis
+[^5]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(\*) Parsing: The Power of Dynamic Analysis
+[^6]: Vaughan Pratt, 1973, Top Down Operator Precedence

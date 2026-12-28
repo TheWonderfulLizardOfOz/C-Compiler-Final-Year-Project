@@ -65,6 +65,9 @@ ALL(\*) strategy
 		- Takes a nonterminal and parser call stack as parameters and returns the prodicated production number or throws an exception if there is no viable producition
 
 # Pratt Parsing
+Argues that a BNF-oriented approach might not be the best option when dealing with precedence (e.g. mathematical expressions)[^3]
+
 # References
 [^1]: Afroozeh, Ali, and Anastasia Izmaylova. "One parser to rule them all." _2015 ACM International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward!)_. 2015.
-[^2]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(*) Parsing: The Power of Dynamic Analysis
+[^2]: Terence Parr, Sam Harwell, Kathleem Fisher, 2014,  Adaptive LL(\*) Parsing: The Power of Dynamic Analysis
+[^3]: Vaughan Pratt, 1973, Top Down Operator Precedence

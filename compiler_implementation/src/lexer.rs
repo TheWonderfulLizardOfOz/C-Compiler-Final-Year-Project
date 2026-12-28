@@ -56,6 +56,8 @@ pub enum Punctuators {
     ForwardSlash,
     Minus,
     Star,
+    Increment,
+    Decrement,
 }
 
 pub struct Lexer<'a> {
@@ -147,12 +149,24 @@ impl<'a> Lexer<'a> {
             "}" => token = Punctuator(RightCurlyBrace),
             "{" => token = Punctuator(LeftCurlyBrace),
             ";" => token = Punctuator(SemiColon),
-            "+" => token = Punctuator(Plus),
+            "+" => {
+                    if self.char_iterator.peek().map_or(false, |c| *c == '+') {
+                        token = Punctuator(Increment);
+                    } else {
+                        token = Punctuator(Plus)
+                    }
+                },
             ")" => token = Punctuator(LeftBracket),
             "(" => token = Punctuator(RightBracket),
             "=" => token = Punctuator(Equals),
             "," => token = Punctuator(Comma),
-            "-" => token = Punctuator(Minus),
+            "-" => {
+                    if self.char_iterator.peek().map_or(false, |c| *c == '-') {
+                        token = Punctuator(Decrement);
+                    } else {
+                        token = Punctuator(Minus);
+                    }
+                },
             "/" => token = Punctuator(ForwardSlash),
             "*" => token = Punctuator(Star),
             _   => {

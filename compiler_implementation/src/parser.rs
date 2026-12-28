@@ -36,6 +36,8 @@ pub enum PostfixExpression {
     PrimaryExpression(PrimaryExpression),
     FunctionCall(Box<PostfixExpression>),
     FunctionCallArguments(Box<PostfixExpression>, Box<ArgumentExpressionList>),
+    Increment(Box<PostfixExpression>),
+    Decrement(Box<PostfixExpression>),
 }
 
 pub enum ArgumentExpressionList {
